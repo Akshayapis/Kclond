@@ -3,7 +3,7 @@
 ## Shadow Hunt (native Android game)
 
 **Download APK (direct link):**
-https://github.com/Akshayapis/Kclond/releases/download/apk-7/ShadowHunt.apk
+https://github.com/Akshayapis/Kclond/releases/download/apk-8/ShadowHunt.apk
 
 Install: open the link on your Android phone, download `ShadowHunt.apk`, allow installs from
 your browser when asked, then tap the file to install. Works on Android 5.0 and newer.
