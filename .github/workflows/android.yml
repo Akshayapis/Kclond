@@ -39,14 +39,13 @@ jobs:
         working-directory: android
         run: gradle :app:assembleDebug --no-daemon --stacktrace > build.log 2>&1
 
-      - name: Publish build log if the build failed
+      - name: Upload build log if the build failed
         if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tail -c 200000 build.log > build-tail.log || true
-          gh release create "buildlog-${GITHUB_RUN_NUMBER}" build-tail.log --target "${GITHUB_SHA}" --title "Build log ${GITHUB_RUN_NUMBER} (failed)" --notes "Gradle output for a failed build." || true
-          exit 1
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: warn
 
       - name: Name the APK
         run: cp android/app/build/outputs/apk/debug/app-debug.apk ShadowHunt.apk
