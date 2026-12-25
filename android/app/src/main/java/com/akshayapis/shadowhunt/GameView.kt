@@ -21,8 +21,9 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 
 /**
- * Whole game lives here: level generation, physics, guards with vision cones,
- * shadow clone, gems, upgrades, HUD and drawing. All units are "tiles" internally.
+ * Whole game: levels, physics, guards with vision cones, shadow clone, gems,
+ * unlockable assassins, laser traps, freeze mines, rockets, HUD and drawing.
+ * Internal units are "tiles".
  */
 class GameView(context: Context, private val audio: Audio) : View(context) {
 
@@ -30,15 +31,20 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
         const val COLS = 11
         const val ROWS = 17
         const val PLAYER_R = 0.30f
-        const val PLAYER_SPEED = 4.2f          // tiles / second
+        const val PLAYER_SPEED = 4.2f          // tiles / second (Shade = 1.0x)
         const val GUARD_SPEED = 2.0f
-        const val VIEW_DIST = 4.6f             // tiles
-        const val VIEW_HALF_DEG = 38f          // flashlight half-angle
+        const val VIEW_DIST = 4.6f
+        const val VIEW_HALF_DEG = 38f
         const val KILL_DIST = 0.9f
         const val GEM_DIST = 0.7f
-        const val CLONE_DELAY = 60             // frames of history (~1 s at 60 fps)
-        const val CLONE_RESPAWN = 4f           // seconds
+        const val CLONE_DELAY = 60             // frames (~1 s)
+        const val CLONE_RESPAWN = 4f
         const val SHOT_INTERVAL = 0.8f
+        const val FREEZE_TIME = 3f
+        const val LASER_HIT_DIST = 0.15f
+        const val LASER_COOLDOWN = 0.8f
+        const val ROCKET_SPEED = 3.4f
+        const val ROCKET_HIT = 0.35f
         const val SPEED_COST = 5
         const val HEALTH_COST = 8
         private val PIF = PI.toFloat()
@@ -47,12 +53,23 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
 
     private enum class State { PLAY, LEVEL_CLEAR, CAUGHT }
 
-    private class Guard(
-        val pos: PointF,
-        var angle: Float,
-        val a: PointF,
-        val b: PointF
-    ) {
+    private class Hero(
+        val name: String,
+        val cost: Int,          // 0 = free / always owned
+        val speedMul: Float,
+        val baseHp: Int,
+        val color: Int
+    )
+
+    private val heroes = listOf(
+        Hero("Shade", 0, 1.00f, 3, Color.parseColor("#7C4DFF")),
+        Hero("Swift", 10, 1.35f, 2, Color.parseColor("#00E5FF")),
+        Hero("Bulwark", 12, 0.90f, 5, Color.parseColor("#FF7043"))
+    )
+    private val owned = BooleanArray(3).also { it[0] = true }
+    private var heroIdx = 0
+
+    private class Guard(val pos: PointF, var angle: Float, val a: PointF, val b: PointF) {
         var target: PointF = b
         var alive = true
         var alert = 0f
@@ -60,11 +77,17 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
     }
 
     private class Gem(val x: Float, val y: Float)
+    private class Laser(val x1: Float, val y1: Float, val x2: Float, val y2: Float)
+    private class Mine(val x: Float, val y: Float) { var taken = false }
+    private class Rocket(val pos: PointF, val vx: Float, val vy: Float) { var life = 4f }
 
     private val wall = Array(ROWS) { BooleanArray(COLS) }
     private val wallKind = Array(ROWS) { IntArray(COLS) }
     private val guards = mutableListOf<Guard>()
     private val gems = mutableListOf<Gem>()
+    private val lasers = mutableListOf<Laser>()
+    private val mines = mutableListOf<Mine>()
+    private val rockets = mutableListOf<Rocket>()
     private val history = ArrayList<PointF>()
 
     private val player = PointF()
@@ -72,9 +95,13 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
     private var cloneAlive = true
     private var cloneTimer = 0f
     private var pFlash = 0f
+    private var laserCd = 0f
+    private var frozen = 0f
+    private var rocketTimer = 4f
 
     private var level = 1
     private var gemCount = 0
+    private var hpBonus = 0
     private var maxHp = 3
     private var hp = 3
     private var speedLevel = 0
@@ -93,6 +120,8 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
     private val btnNext = RectF()
     private val btnSpeed = RectF()
     private val btnHealth = RectF()
+    private val btnHero1 = RectF()
+    private val btnHero2 = RectF()
     private val btnRetry = RectF()
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -105,9 +134,18 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
     private fun newGame() {
         level = 1
         gemCount = 0
-        maxHp = 3
+        hpBonus = 0
         speedLevel = 0
+        heroIdx = 0
+        owned.fill(false)
+        owned[0] = true
         loadLevel()
+    }
+
+    private fun hero() = heroes[heroIdx]
+
+    private fun recalcMaxHp() {
+        maxHp = hero().baseHp + hpBonus
     }
 
     // ---------------------------------------------------------------- level
@@ -125,7 +163,7 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
             if (Random.nextFloat() < density) wall[r][c] = true
         }
 
-        // Flood fill from spawn; sealed-off pockets become walls so every level is solvable.
+        // Flood fill from spawn; sealed pockets become walls so every level is solvable.
         val reach = Array(ROWS) { BooleanArray(COLS) }
         val stack = ArrayDeque<Int>()
         reach[spawnR][spawnC] = true
@@ -156,7 +194,11 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
         guards.clear()
         gems.clear()
         history.clear()
+        lasers.clear()
+        mines.clear()
+        rockets.clear()
 
+        // Guards
         val far = free.filter { (r, c) ->
             hyp(c + 0.5f - (spawnC + 0.5f), r + 0.5f - (spawnR + 0.5f)) > 4f
         }.shuffled()
@@ -171,8 +213,27 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
             }
             val bt = if (near.isEmpty()) PointF(ax, ay)
             else near.random().let { PointF(it.second + 0.5f, it.first + 0.5f) }
-            val g = Guard(PointF(ax, ay), Random.nextFloat() * TAU, PointF(ax, ay), bt)
-            guards.add(g)
+            guards.add(Guard(PointF(ax, ay), Random.nextFloat() * TAU, PointF(ax, ay), bt))
+        }
+
+        // Laser traps: 3-tile horizontal beams on free tiles, from level 2.
+        val laserCount = min((level - 1) / 2, 4)
+        repeat(laserCount) {
+            val cand = free.filter { (r, c) ->
+                c + 2 < COLS - 1 && !wall[r][c + 1] && !wall[r][c + 2] &&
+                    hyp(c + 1.5f - spawnC, r + 0.5f - spawnR) > 3f
+            }
+            if (cand.isNotEmpty()) {
+                val (r, c) = cand.random()
+                lasers.add(Laser(c + 0.2f, r + 0.5f, c + 2.8f, r + 0.5f))
+            }
+        }
+
+        // Freeze mines (walk over = guards frozen for a few seconds).
+        val mineCount = min(1 + level / 3, 3)
+        repeat(mineCount) {
+            val (r, c) = free.random()
+            if (hyp(c + 0.5f - spawnC, r + 0.5f - spawnR) > 2f) mines.add(Mine(c + 0.5f, r + 0.5f))
         }
 
         player.set(spawnC + 0.5f, spawnR + 0.5f)
@@ -180,6 +241,10 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
         cloneAlive = true
         cloneTimer = 0f
         pFlash = 0f
+        laserCd = 0f
+        frozen = 0f
+        rocketTimer = 4f
+        recalcMaxHp()
         hp = maxHp
         state = State.PLAY
     }
@@ -188,6 +253,15 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
 
     private fun hyp(x: Float, y: Float): Float = sqrt(x * x + y * y)
 
+    private fun segDist(px: Float, py: Float, x1: Float, y1: Float, x2: Float, y2: Float): Float {
+        val dx = x2 - x1
+        val dy = y2 - y1
+        val len2 = dx * dx + dy * dy
+        val t = if (len2 == 0f) 0f else ((px - x1) * dx + (py - y1) * dy) / len2
+        val tc = t.coerceIn(0f, 1f)
+        return hyp(px - (x1 + dx * tc), py - (y1 + dy * tc))
+    }
+
     private fun solidAt(x: Float, y: Float): Boolean {
         val c = floor(x).toInt()
         val r = floor(y).toInt()
@@ -195,7 +269,6 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
         return wall[r][c]
     }
 
-    /** True if a circle of radius [rad] at (x,y) overlaps any wall tile. */
     private fun blocked(x: Float, y: Float, rad: Float): Boolean {
         val c0 = floor(x - rad).toInt()
         val c1 = floor(x + rad).toInt()
@@ -214,7 +287,6 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
         return false
     }
 
-    /** Moves with wall sliding: each axis is tried separately. */
     private fun moveEntity(p: PointF, dx: Float, dy: Float, rad: Float): Boolean {
         var moved = false
         if (!blocked(p.x + dx, p.y, rad)) { p.x += dx; moved = true }
@@ -251,24 +323,37 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
         return cur + d.coerceIn(-step, step)
     }
 
+    private fun playerDamage(amount: Int) {
+        hp -= amount
+        pFlash = 0.25f
+        if (hp <= 0 && state == State.PLAY) {
+            state = State.CAUGHT
+            audio.play("lose")
+        }
+    }
+
     // ---------------------------------------------------------------- update
 
     private fun update(dt: Float) {
         if (state != State.PLAY) return
 
-        // Player: hold finger = walk toward it.
+        frozen = max(0f, frozen - dt)
+        laserCd = max(0f, laserCd - dt)
+
+        // Player movement (hold finger = walk toward it).
         if (touching) {
             val dx = tX - player.x
             val dy = tY - player.y
             val len = hyp(dx, dy)
             if (len > 0.08f) {
-                val step = min(PLAYER_SPEED * (1f + 0.15f * speedLevel) * dt, len)
+                val speed = PLAYER_SPEED * hero().speedMul * (1f + 0.15f * speedLevel)
+                val step = min(speed * dt, len)
                 moveEntity(player, dx / len * step, dy / len * step, PLAYER_R)
             }
         }
         pFlash = max(0f, pFlash - dt)
 
-        // Shadow clone replays the player's path about one second later.
+        // Shadow clone replays the path about one second later.
         history.add(PointF(player.x, player.y))
         if (history.size > CLONE_DELAY) history.removeAt(0)
         if (cloneAlive) {
@@ -281,11 +366,78 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
             }
         }
 
+        // Laser traps: hurt the assassin, kill guards who walk into them.
+        for (l in lasers) {
+            if (laserCd <= 0f && segDist(player.x, player.y, l.x1, l.y1, l.x2, l.y2) < LASER_HIT_DIST) {
+                laserCd = LASER_COOLDOWN
+                audio.play("shot")
+                playerDamage(1)
+                if (state != State.PLAY) return
+            }
+            for (g in guards) {
+                if (g.alive && segDist(g.pos.x, g.pos.y, l.x1, l.y1, l.x2, l.y2) < LASER_HIT_DIST) {
+                    g.alive = false
+                    gems.add(Gem(g.pos.x, g.pos.y))
+                    audio.play("boom")
+                }
+            }
+        }
+
+        // Freeze mines: walking over one freezes all guards.
+        for (m in mines) {
+            if (!m.taken && hyp(m.x - player.x, m.y - player.y) < 0.5f) {
+                m.taken = true
+                frozen = FREEZE_TIME
+                audio.play("freeze")
+            }
+        }
+
+        // Rockets: periodic, aimed at the assassin's position when launched.
+        if (level >= 3) {
+            rocketTimer -= dt
+            if (rocketTimer <= 0f) {
+                rocketTimer = max(2.5f, 5f - level * 0.2f)
+                launchRocket()
+            }
+        }
+        val rit = rockets.iterator()
+        while (rit.hasNext()) {
+            val rk = rit.next()
+            rk.pos.x += rk.vx * dt
+            rk.pos.y += rk.vy * dt
+            rk.life -= dt
+            if (rk.life <= 0f || solidAt(rk.pos.x, rk.pos.y)) {
+                audio.play("boom")
+                rit.remove()
+                continue
+            }
+            if (hyp(rk.pos.x - player.x, rk.pos.y - player.y) < ROCKET_HIT) {
+                audio.play("boom")
+                rit.remove()
+                playerDamage(1)
+                if (state != State.PLAY) return
+                continue
+            }
+            for (g in guards) {
+                if (g.alive && hyp(rk.pos.x - g.pos.x, rk.pos.y - g.pos.y) < ROCKET_HIT) {
+                    g.alive = false
+                    gems.add(Gem(g.pos.x, g.pos.y))
+                    audio.play("boom")
+                    rit.remove()
+                    break
+                }
+            }
+        }
+
         // Guards.
         for (g in guards) {
             if (!g.alive) continue
             g.alert = max(0f, g.alert - dt)
             g.shootCd = max(0f, g.shootCd - dt)
+            if (frozen > 0f) {
+                g.alert = 0f
+                continue
+            }
             val seesPlayer = sees(g, player.x, player.y)
             val seesClone = !seesPlayer && cloneAlive && sees(g, clone.x, clone.y)
 
@@ -294,17 +446,11 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
                 g.angle = turnToward(g.angle, atan2(player.y - g.pos.y, player.x - g.pos.x), dt)
                 if (g.shootCd <= 0f) {
                     g.shootCd = SHOT_INTERVAL
-                    hp -= 1
-                    pFlash = 0.25f
                     audio.play("shot")
-                    if (hp <= 0) {
-                        state = State.CAUGHT
-                        audio.play("lose")
-                        return
-                    }
+                    playerDamage(1)
+                    if (state != State.PLAY) return
                 }
             } else if (seesClone) {
-                // Guards waste shots on the shadow: a useful distraction, but it dissolves.
                 g.alert = 1.5f
                 g.angle = turnToward(g.angle, atan2(clone.y - g.pos.y, clone.x - g.pos.x), dt)
                 if (g.shootCd <= 0f) {
@@ -314,7 +460,6 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
                     audio.play("shot")
                 }
             } else {
-                // Patrol between two points.
                 val tx = g.target.x - g.pos.x
                 val ty = g.target.y - g.pos.y
                 val l = hyp(tx, ty)
@@ -356,6 +501,27 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
             state = State.LEVEL_CLEAR
             audio.play("win")
         }
+    }
+
+    private fun launchRocket() {
+        // Launch from a random free edge tile, aimed at the assassin.
+        val edges = ArrayList<Pair<Int, Int>>()
+        for (c in 1 until COLS - 1) {
+            if (!wall[1][c]) edges.add(1 to c)
+            if (!wall[ROWS - 2][c]) edges.add((ROWS - 2) to c)
+        }
+        for (r in 1 until ROWS - 1) {
+            if (!wall[r][1]) edges.add(r to 1)
+            if (!wall[r][COLS - 2]) edges.add(r to (COLS - 2))
+        }
+        if (edges.isEmpty()) return
+        val (r, c) = edges.random()
+        val sx = c + 0.5f
+        val sy = r + 0.5f
+        val dx = player.x - sx
+        val dy = player.y - sy
+        val len = max(0.001f, hyp(dx, dy))
+        rockets.add(Rocket(PointF(sx, sy), dx / len * ROCKET_SPEED, dy / len * ROCKET_SPEED))
     }
 
     // ---------------------------------------------------------------- input
@@ -404,13 +570,28 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
                 }
                 btnHealth.contains(x, y) && gemCount >= HEALTH_COST -> {
                     gemCount -= HEALTH_COST
-                    maxHp++
-                    hp = maxHp
+                    hpBonus++
+                    recalcMaxHp()
                 }
+                btnHero1.contains(x, y) -> pickHero(1)
+                btnHero2.contains(x, y) -> pickHero(2)
             }
             State.CAUGHT -> if (btnRetry.contains(x, y)) loadLevel()
             State.PLAY -> Unit
         }
+    }
+
+    /** Index 1 = Swift, 2 = Bulwark. Buys if not owned and affordable, then equips. */
+    private fun pickHero(idx: Int) {
+        val h = heroes[idx]
+        if (!owned[idx]) {
+            if (gemCount < h.cost) return
+            gemCount -= h.cost
+            owned[idx] = true
+        }
+        heroIdx = idx
+        recalcMaxHp()
+        hp = maxHp
     }
 
     // ---------------------------------------------------------------- drawing
@@ -440,6 +621,39 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
                 paint.color = if ((r + col) % 2 == 0) Color.parseColor("#2A2E3A") else Color.parseColor("#252934")
                 c.drawRect(x, y, x + ts, y + ts, paint)
             }
+        }
+
+        // Freeze mines.
+        for (m in mines) {
+            if (m.taken) continue
+            val cx = ox + m.x * ts
+            val cy = oy + m.y * ts
+            paint.style = Paint.Style.FILL
+            paint.color = Color.parseColor("#2962FF")
+            c.drawCircle(cx, cy, ts * 0.22f, paint)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = ts * 0.05f
+            paint.color = Color.parseColor("#80D8FF")
+            c.drawCircle(cx, cy, ts * 0.32f, paint)
+            paint.style = Paint.Style.FILL
+        }
+
+        // Laser traps.
+        for (l in lasers) {
+            val x1 = ox + l.x1 * ts
+            val y1 = oy + l.y1 * ts
+            val x2 = ox + l.x2 * ts
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = ts * 0.14f
+            paint.color = Color.argb(90, 255, 30, 30)
+            c.drawLine(x1, y1, x2, y1, paint)
+            paint.strokeWidth = ts * 0.04f
+            paint.color = Color.parseColor("#FF5252")
+            c.drawLine(x1, y1, x2, y1, paint)
+            paint.style = Paint.Style.FILL
+            paint.color = Color.parseColor("#FF5252")
+            c.drawCircle(x1, y1, ts * 0.08f, paint)
+            c.drawCircle(x2, y1, ts * 0.08f, paint)
         }
 
         // Gems.
@@ -477,11 +691,18 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
             }
             cone.close()
             paint.style = Paint.Style.FILL
-            paint.color = if (g.alert > 0f) Color.argb(90, 255, 70, 70) else Color.argb(60, 255, 235, 140)
+            paint.color = when {
+                frozen > 0f -> Color.argb(60, 120, 200, 255)
+                g.alert > 0f -> Color.argb(90, 255, 70, 70)
+                else -> Color.argb(60, 255, 235, 140)
+            }
             c.drawPath(cone, paint)
 
-            // Body and gun.
-            paint.color = if (g.alert > 0f) Color.parseColor("#E53935") else Color.parseColor("#3D5AFE")
+            paint.color = when {
+                frozen > 0f -> Color.parseColor("#80D8FF")
+                g.alert > 0f -> Color.parseColor("#E53935")
+                else -> Color.parseColor("#3D5AFE")
+            }
             c.drawCircle(cx, cy, ts * 0.30f, paint)
             paint.color = Color.parseColor("#FFD8B0")
             c.drawCircle(cx + cos(g.angle) * ts * 0.12f, cy + sin(g.angle) * ts * 0.12f, ts * 0.13f, paint)
@@ -492,14 +713,27 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
             paint.style = Paint.Style.FILL
         }
 
-        // Shadow clone (translucent copy of the assassin).
-        if (cloneAlive) {
-            drawAssassin(c, clone.x, clone.y, 95)
+        // Rockets.
+        for (rk in rockets) {
+            val cx = ox + rk.pos.x * ts
+            val cy = oy + rk.pos.y * ts
+            val ang = atan2(rk.vy, rk.vx)
+            val s = ts * 0.25f
+            val p = Path().apply {
+                moveTo(cx + cos(ang) * s, cy + sin(ang) * s)
+                lineTo(cx + cos(ang + 2.5f) * s * 0.7f, cy + sin(ang + 2.5f) * s * 0.7f)
+                lineTo(cx + cos(ang - 2.5f) * s * 0.7f, cy + sin(ang - 2.5f) * s * 0.7f)
+                close()
+            }
+            paint.color = Color.parseColor("#FF9100")
+            c.drawPath(p, paint)
         }
 
-        // Assassin.
-        drawAssassin(c, player.x, player.y, 255)
+        // Shadow clone and assassin (hero colour).
+        if (cloneAlive) drawAssassin(c, clone.x, clone.y, 95, hero().color)
+        drawAssassin(c, player.x, player.y, 255, hero().color)
         if (pFlash > 0f) {
+            paint.style = Paint.Style.FILL
             paint.color = Color.argb((pFlash / 0.25f * 110).toInt(), 255, 0, 0)
             c.drawRect(0f, 0f, w, h, paint)
         }
@@ -508,6 +742,7 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
 
         when (state) {
             State.PLAY -> if (level == 1 && gemCount == 0) {
+                paint.style = Paint.Style.FILL
                 paint.color = Color.argb(200, 255, 255, 255)
                 paint.textSize = h * 0.022f
                 paint.textAlign = Paint.Align.CENTER
@@ -534,7 +769,7 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
         paint.style = Paint.Style.FILL
     }
 
-    private fun drawAssassin(c: Canvas, tx: Float, ty: Float, alpha: Int) {
+    private fun drawAssassin(c: Canvas, tx: Float, ty: Float, alpha: Int, tint: Int) {
         val cx = ox + tx * ts
         val cy = oy + ty * ts
         val r = PLAYER_R * ts * 1.15f
@@ -543,7 +778,7 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
         c.drawCircle(cx, cy, r, paint)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = ts * 0.05f
-        paint.color = Color.argb(alpha, 124, 77, 255)
+        paint.color = Color.argb(alpha, Color.red(tint), Color.green(tint), Color.blue(tint))
         c.drawCircle(cx, cy, r * 0.85f, paint)
         paint.style = Paint.Style.FILL
         paint.color = Color.argb(alpha, 255, 60, 60)
@@ -560,30 +795,32 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
         paint.textSize = hudH * 0.36f
         paint.isFakeBoldText = true
         c.drawText("LV $level", w * 0.04f, hudH * 0.62f, paint)
-        c.drawText("GEMS $gemCount", w * 0.25f, hudH * 0.62f, paint)
-        c.drawText("HP $hp/$maxHp", w * 0.55f, hudH * 0.62f, paint)
+        c.drawText("GEMS $gemCount", w * 0.22f, hudH * 0.62f, paint)
+        c.drawText("HP $hp/$maxHp", w * 0.50f, hudH * 0.62f, paint)
+        paint.isFakeBoldText = false
         paint.textSize = hudH * 0.30f
         paint.color = Color.parseColor("#33E0FF")
-        c.drawText(if (audio.enabled) "SOUND ON" else "SOUND OFF", w * 0.75f, hudH * 0.62f, paint)
-        soundRect.set(w * 0.72f, 0f, w, hudH)
-        paint.isFakeBoldText = false
+        c.drawText(if (audio.enabled) "SOUND ON" else "SOUND OFF", w * 0.72f, hudH * 0.62f, paint)
+        soundRect.set(w * 0.70f, 0f, w, hudH)
 
-        // Bottom bar: upgrades info
         paint.color = Color.parseColor("#B0000000")
-        paint.style = Paint.Style.FILL
         c.drawRect(0f, h - hudH * 0.7f, w, h, paint)
         paint.color = Color.parseColor("#CCCCCC")
         paint.textSize = hudH * 0.28f
-        c.drawText("Speed +$speedLevel   Guards left: ${guards.count { it.alive }}", w * 0.04f, h - hudH * 0.2f, paint)
+        val frz = if (frozen > 0f) "  FROZEN ${"%.1f".format(frozen)}s" else ""
+        c.drawText(
+            "${hero().name}  Speed +$speedLevel  Guards: ${guards.count { it.alive }}$frz",
+            w * 0.04f, h - hudH * 0.2f, paint
+        )
     }
 
-    private fun drawButton(c: Canvas, r: RectF, text: String, enabled: Boolean, top: Float, w: Float) {
-        r.set(w * 0.12f, top, w * 0.88f, top + height * 0.075f)
+    private fun drawButton(c: Canvas, r: RectF, text: String, enabled: Boolean, top: Float, w: Float, h: Float) {
+        r.set(w * 0.12f, top, w * 0.88f, top + h * 0.065f)
         paint.style = Paint.Style.FILL
         paint.color = if (enabled) Color.parseColor("#FFB300") else Color.parseColor("#555555")
         c.drawRoundRect(r, 24f, 24f, paint)
         paint.color = Color.BLACK
-        paint.textSize = height * 0.03f
+        paint.textSize = h * 0.027f
         paint.isFakeBoldText = true
         paint.textAlign = Paint.Align.CENTER
         c.drawText(text, r.centerX(), r.centerY() + paint.textSize * 0.35f, paint)
@@ -599,12 +836,24 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
         paint.textSize = h * 0.05f
         paint.isFakeBoldText = true
         paint.textAlign = Paint.Align.CENTER
-        c.drawText("LEVEL CLEAR", w / 2, h * 0.36f, paint)
+        c.drawText("LEVEL CLEAR", w / 2, h * 0.30f, paint)
         paint.isFakeBoldText = false
         paint.textAlign = Paint.Align.LEFT
-        drawButton(c, btnNext, "NEXT LEVEL", true, h * 0.45f, w)
-        drawButton(c, btnSpeed, "SPEED UP  ($SPEED_COST gems)", gemCount >= SPEED_COST, h * 0.56f, w)
-        drawButton(c, btnHealth, "MORE HP  ($HEALTH_COST gems)", gemCount >= HEALTH_COST, h * 0.67f, w)
+        drawButton(c, btnNext, "NEXT LEVEL", true, h * 0.36f, w, h)
+        drawButton(c, btnSpeed, "SPEED UP  ($SPEED_COST gems)", gemCount >= SPEED_COST, h * 0.46f, w, h)
+        drawButton(c, btnHealth, "MORE HP  ($HEALTH_COST gems)", gemCount >= HEALTH_COST, h * 0.56f, w, h)
+        val h1 = heroes[1]
+        val h2 = heroes[2]
+        drawButton(
+            c, btnHero1,
+            if (owned[1]) "USE ${h1.name.uppercase()}" else "BUY ${h1.name.uppercase()} (${h1.cost} gems)",
+            owned[1] || gemCount >= h1.cost, h * 0.66f, w, h
+        )
+        drawButton(
+            c, btnHero2,
+            if (owned[2]) "USE ${h2.name.uppercase()}" else "BUY ${h2.name.uppercase()} (${h2.cost} gems)",
+            owned[2] || gemCount >= h2.cost, h * 0.76f, w, h
+        )
     }
 
     private fun drawCaught(c: Canvas, w: Float, h: Float) {
@@ -618,6 +867,6 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
         c.drawText("CAUGHT!", w / 2, h * 0.36f, paint)
         paint.isFakeBoldText = false
         paint.textAlign = Paint.Align.LEFT
-        drawButton(c, btnRetry, "RETRY LEVEL", true, h * 0.45f, w)
+        drawButton(c, btnRetry, "RETRY LEVEL", true, h * 0.45f, w, h)
     }
 }

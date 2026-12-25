@@ -140,6 +140,27 @@ def bgm():
     write_wav("bgm", out)
 
 
+def freeze():
+    out = []
+    for i in range(n_of(0.6)):
+        t = i / RATE
+        f = 2400 * math.exp(-t * 4) + 300
+        env = min(1.0, t * 200) * math.exp(-t * 3)
+        out.append(0.4 * tone(f, t, "tri") * env)
+    write_wav("freeze", out)
+
+
+def boom():
+    rnd = random.Random(9)
+    out = []
+    for i in range(n_of(0.6)):
+        t = i / RATE
+        rumble = tone(70 * math.exp(-t * 3) + 30, t) * math.exp(-t * 5)
+        noise = rnd.uniform(-1, 1) * math.exp(-t * 9)
+        out.append(0.8 * rumble + 0.6 * noise)
+    write_wav("boom", out)
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     stab()
@@ -148,3 +169,5 @@ if __name__ == "__main__":
     win()
     lose()
     bgm()
+    freeze()
+    boom()

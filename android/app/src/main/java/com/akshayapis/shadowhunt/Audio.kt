@@ -30,7 +30,9 @@ class Audio(private val ctx: Context) {
             "shot" to R.raw.shot,
             "gem" to R.raw.gem,
             "win" to R.raw.win,
-            "lose" to R.raw.lose
+            "lose" to R.raw.lose,
+            "freeze" to R.raw.freeze,
+            "boom" to R.raw.boom
         )
         for ((name, res) in map) ids[name] = pool.load(ctx, res, 1)
     }
