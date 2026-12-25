@@ -420,11 +420,11 @@ class GameView(context: Context, private val audio: Audio) : View(context) {
         val dt = if (lastNs == 0L) 0f else min(0.05f, (now - lastNs) / 1e9f)
         lastNs = now
         update(dt)
-        draw(canvas)
+        drawScene(canvas)
         postInvalidateOnAnimation()
     }
 
-    private fun draw(c: Canvas) {
+    private fun drawScene(c: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
         c.drawColor(Color.parseColor("#0E1016"))
