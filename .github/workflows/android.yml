@@ -41,6 +41,7 @@ jobs:
 
       - name: Surface compiler errors as annotations
         if: failure()
+        working-directory: android
         run: |
           grep -E "^e: |What went wrong|error:|Could not|Exception|FAILURE" -A2 build.log | head -80 | sed -e 's/^/::error::/' || true
           tail -60 build.log | sed -e 's/^/::warning::/' || true
