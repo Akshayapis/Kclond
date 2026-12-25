@@ -39,13 +39,11 @@ jobs:
         working-directory: android
         run: gradle :app:assembleDebug --no-daemon --stacktrace > build.log 2>&1
 
-      - name: Upload build log if the build failed
+      - name: Surface compiler errors as annotations
         if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-log
-          path: build.log
-          if-no-files-found: warn
+        run: |
+          grep -E "^e: |What went wrong|error:|Could not|Exception|FAILURE" -A2 build.log | head -80 | sed -e 's/^/::error::/' || true
+          tail -60 build.log | sed -e 's/^/::warning::/' || true
 
       - name: Name the APK
         run: cp android/app/build/outputs/apk/debug/app-debug.apk ShadowHunt.apk
