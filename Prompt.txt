@@ -1,153 +1,109 @@
-# FULL BUILD PROMPT — "Hunter Assassin" Shadow-Clone Stealth Game (Clone)
+# FULL BUILD PROMPT: "Shadow Hunt" (original stealth-assassin Android game)
 
-> Original request (kept for reference):
-> "Build. Same clone game same ekekek lave. Boundel. Speed sound all
-> https://play.google.com/store/apps/details?id=com.rubygames.assassin
-> And. Code nahe meri ko full app aab build krke do Google ya koi free app
-> builder tool use karo meri ko. Kucch nahe matlab Kotlin ok. Matlb tum meri
-> ko code na dena. Tum code banave us ko app banave fir app meri ko do. Ok.
-> Do ok air full same to same jitna kucch ekekek chije. Same shadow clone ok full"
+## 0. Plain-language summary (Hinglish)
 
-> Reference screenshots captured by the user (use these as the visual bible for
-> the clone — they show the real game's layout, characters, HUD and feel):
->   - Screenshot_20261225-092210.png
->   - Screenshot_20261225-092212.png
->   - Screenshot_20261225-092214.png
->   - Screenshot_20261225-092215.png
->   - Screenshot_20261225-092216.png
->   - Screenshot_20261225-092217.png
-> (Note: these PNGs sit next to this file in the repo. A builder/agent should
->  open each one and match the clone's look-and-feel to what is shown.)
+- Ek REAL Android app banana hai (Kotlin + Android SDK, jaise Play Store ki normal app hoti hai).
+- HTML / JavaScript / web page NAHI. Sirf native Android code.
+- Game ka look aur gameplay "same to same" wali stealth-assassin style ka: top-down map,
+  guards ki flashlight cone, shadow clone, ek-ek karke target maarna, gems, upgrades.
+- Poora sound: background music + sound effects (stab, gunshot, gem, win, lose).
+- Code tum (AI) likhoge, build bhi tum karoge, aur user ko seedha APK DOWNLOAD LINK milega
+  jo phone par install hoke chal jaye.
+- User ko code nahi dena. Ready APK chahiye.
 
----
+Original request (kept for reference):
+"Build. Same clone game same ekekek lave. Boundel. Speed sound all
+https://play.google.com/store/apps/details?id=com.rubygames.assassin
+And. Code nahe meri ko full app aab build krke do Google ya koi free app
+builder tool use karo meri ko. Kucch nahe matlab Kotlin ok. Matlb tum meri
+ko code na dena. Tum code banave us ko app banave fir app meri ko do. Ok.
+Do ok air full same to same jitna kucch ekekek chije. Same shadow clone ok full"
 
-## 1. GOAL
+Later message: "Koi html java ya kucch na. Real jo Android app bananei codlin use hote vo.
+Ok aur same. Same to same like game. Ok full sound all. Ok make. Ager smjh na aye to batave.
+Direct app download link dedu tum DOWNLOAD krke Play krke dek lo."
 
-Build a **complete, playable, installable app** that is a **same-to-same clone**
-of the Android game **"Hunter Assassin"** by **Ruby Games**
-(package `com.rubygames.assassin`;
-store: https://play.google.com/store/apps/details?id=com.rubygames.assassin).
+## 1. Reference screenshots (visual + feel bible)
 
-Deliver the **finished app**, not just source code. The user does NOT want a
-code dump — they want a built, runnable product they can open and play.
+Six screenshots of the reference game are in the repo root:
+Screenshot_20261225-092210.png ... Screenshot_20261225-092217.png
 
-This repo already contains a working **web build** of the clone (index.html +
-game.js + style.css) that runs in any mobile/desktop browser and is deployable
-to Vercel. Use it as the baseline and extend it to match the screenshots.
+What they show: dark top-down rooms; orange wooden crates and purple steel blocks;
+a hooded/cyan-haired assassin; guards with rifles and flashlight cones (cyan "freeze"
+blast in one shot); lasers and TNT in other modes; big bold red/yellow banner text
+("FREEZE ENEMIES", "DYNAMIC GAMEPLAY", "DIFFERENT GAME MODES").
 
----
+IMPORTANT (licence): the reference game's characters, logos, names and exact art belong
+to its publisher. This app must NOT copy their art, sprites, music, or name. We build an
+ORIGINAL game with the SAME MECHANICS and the same general feel (dark top-down rooms,
+crates, guard cones, one-by-one hunting, gems, upgrades). Use the screenshots only to
+understand layout and mood, not to copy assets.
 
-## 2. "FULL / SAME-TO-SAME" MUST-HAVES
+## 2. Mechanics that must be present ("same-to-same" core)
 
-- **Same core loop**: top-down stealth assassination.
-- **Shadow-clone + one-by-one ("ekekek lave") mechanic**: hunt targets one at a
-  time; the player leaves a *shadow* that mimics movement and can also be seen
-  by guards (risk + tool). Match the screenshots' shadow/clone behaviour.
-- **Same visual style**: dark rooms, hiding in shadows, guard flashlight/vision
-  cones, hooded assassin.
-- **Same progression**: clear a room -> next, harder room; compact maze-like
-  maps; difficulty rises with depth.
-- **Same reward loop**: eliminated targets drop **gems**; gems unlock faster /
-  tougher assassins.
-- **Same controls**: one-thumb / tap-to-move; whole game from a single thumb.
-- **Sound + Speed + Bundle ("Boundel")**: background music, SFX (steps, stab,
-  gunfire, gem pickup, win/lose), smooth 60 FPS movement, everything bundled
-  into ONE shippable app.
+- Top-down stealth. One enclosed maze room per level. Portrait phone screen.
+- ONE-THUMB control: press and hold anywhere, the assassin walks toward the finger.
+  Walls block movement with sliding.
+- Guards patrol between two points. Each guard has a flashlight cone (about 38 degree
+  half-angle, about 4.6 tiles). Cones are blocked by walls (raycast).
+- Being seen = guard shoots. Health (HP) drops 1 per shot. HP 0 = CAUGHT, retry level.
+- Eliminate ONE-BY-ONE: walk into a guard who cannot see you (from behind / unseen) to
+  stab him instantly. Each kill drops a GEM; walk over it to collect.
+- SHADOW CLONE: a translucent copy of the assassin repeats your path about 1 second
+  later. Guards who see the clone shoot at it; the clone dissolves for about 4 seconds
+  then returns. It is a distraction tool and a risk.
+- Level clear = all guards dead. Level-clear menu:
+  - NEXT LEVEL (levels get more guards, denser walls, up to 7 guards).
+  - SPEED UP (5 gems): faster assassin (+15% per level).
+  - MORE HP (8 gems): +1 max HP.
+- Levels are always solvable (flood fill seals unreachable pockets).
+- HUD: level, gems, HP, guards left, sound on/off toggle.
 
----
+## 3. Sound (all bundled in the APK)
 
-## 3. DETAILED GAME SPEC
+- Background music: 8-second seamless loop (Am-F-C-G, 120 BPM), looping, pauses when
+  the app is backgrounded.
+- SFX: stab (kill), shot (guard fires), gem (pickup), win (level clear), lose (caught).
+- Sound on/off toggle in HUD. Volumes tuned.
+- All audio is generated by `android/tools/make_sounds.py` (pure Python stdlib, no
+  downloads), output as WAV files in `android/app/src/main/res/raw/`.
 
-### Perspective / Camera
-- Top-down 2D. Camera follows assassin; one enclosed room/maze per level.
+## 4. Technology (must be native Android)
 
-### Player (Assassin)
-- Hooded dark character; tap/hold destination -> walks there automatically.
-- Health (few hits = death). Hidden in shadows; uses shadow to flank.
+- Language: Kotlin. Build system: Gradle (AGP 8.2.2, Kotlin 1.9.22, Gradle 8.5).
+- compileSdk / targetSdk 34, minSdk 21. Package `com.akshayapis.shadowhunt`.
+- No external libraries. Rendering is a custom `View` with `Canvas`, frame loop via
+  `postInvalidateOnAnimation()`. Sound via `SoundPool` (effects) and `MediaPlayer` (music).
+- Layout: `android/` folder (settings.gradle, build.gradle, app/...).
+- No HTML, no JavaScript, no WebView.
 
-### Shadow Clone
-- Echoes the player's path with a short delay. Guards can detect the shadow too,
-  so it is both a risk and a distraction tool. (Expand from the baseline.)
+## 5. Build and delivery
 
-### Enemies (Guards / Targets)
-- Armed guards patrol fixed routes, each with a **vision cone / flashlight**.
-- If the assassin (or its shadow) enters the cone with line-of-sight, the guard
-  shoots and health drops fast.
-- Attack a guard **from behind / while unseen** to eliminate instantly.
-- Each kill drops **gems**.
+- GitHub Actions workflow: `.github/workflows/android.yml`.
+  - Triggers on pushes that touch `android/**`, and on manual run.
+  - Installs JDK 17, Android SDK (platform 34, build-tools 34.0.0), Gradle 8.5.
+  - Runs `gradle :app:assembleDebug`, renames output to `ShadowHunt.apk`.
+  - Uploads the APK as a workflow artifact AND publishes a GitHub Release
+    `apk-<run number>` with `ShadowHunt.apk` attached (direct download link).
+- Install on Android: open the release link on the phone, download `ShadowHunt.apk`,
+  allow "install unknown apps" for the browser, then tap to install and play.
+- The APK is debug-signed (fine for personal testing, not Play Store upload).
 
-### Levels ("one-by-one")
-- One maze room with N guards; clear all to finish.
-- Hundreds of short levels (<1 min each); guard count/difficulty scale up.
+## 6. Acceptance checklist
 
-### Progression / Economy
-- Gems unlock new assassins (faster/tougher) and upgrades (speed, health, dmg).
-- Simple in-app hunter/upgrade menu. Free-to-play (light or no ads).
+- [ ] Builds in CI with no errors (`apk-N` release appears).
+- [ ] APK installs on an Android phone (minSdk 21+).
+- [ ] Hold-to-move works, walls block, sliding works.
+- [ ] Guard cones show, are blocked by walls, and turn red when alerted.
+- [ ] Getting seen costs HP; HP 0 shows CAUGHT and retry works.
+- [ ] Stabbing an unaware guard from behind kills it and drops a gem.
+- [ ] Gems are collected and counted in the HUD.
+- [ ] Shadow clone replays the path, draws fire, and dissolves/respawns.
+- [ ] Level clear menu: next level, speed upgrade, HP upgrade all work.
+- [ ] Music loops, SFX play, sound toggle works, music pauses in background.
+- [ ] No HTML/JS in the deliverable.
 
-### Audio
-- BGM loop + SFX (step, stab/kill, gunfire when spotted, gem, win, fail) +
-  master volume in settings.
+## 7. Notes
 
-### Feel / Performance
-- Smooth 60 FPS, responsive one-tap controls, offline play (no login required).
-
----
-
-## 4. PLATFORM & TECHNOLOGY
-
-- **Target**: a mobile-friendly app. The repo baseline is a **web app**
-  (HTML5 Canvas + vanilla JS) that installs to the home screen and runs like an
-  app on phones — deployable free via **Vercel** (connected). A native Android
-  APK/AAB is also acceptable if built with a free tool / **Kotlin** (user OK
-  with Kotlin: "Kucch nahe matlab Kotlin ok").
-- **Build approach**: free app builder / game engine (Unity, Godot, Flutter,
-  MIT App Inventor, Thunkable) OR Kotlin. The user is fine with any.
-- **Deliverable**: the **full built app** (installable APK/AAB or live web URL),
-  NOT only source code. If code is produced, also compile & ship the app.
-
----
-
-## 5. CI / DEPLOY (this repo)
-
-- `.github/workflows/deploy.yml` checks out the code, sets up Node, validates
-  `index.html` / `game.js` / `style.css` (incl. `node --check game.js`), then
-  deploys to **Vercel** via `amondnet/vercel-action`.
-- Required GitHub Secrets (add in repo Settings > Secrets):
-  `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`.
-- Trigger: push to `main` or manual `workflow_dispatch`.
-
----
-
-## 6. DELIVERABLES (hand the user)
-
-1. A working, installable/playable clone of Hunter Assassin — shadow-clone
-   stealth, one-by-one elimination, gems, unlockable assassins, sound, smooth
-   speed — matching the six reference screenshots.
-2. Brief install/play instructions.
-3. (If generated) the project/source, but the **built app is the primary
-   deliverable**.
-
----
-
-## 7. HARD CONSTRAINTS (from the user)
-
-- Build the FULL app — do not stop at code.
-- Same-to-same clone of the referenced Hunter Assassin game.
-- Include the shadow-clone / one-by-one mechanic.
-- Include sound, speed, and bundle everything into one app.
-- Use a free app builder or Kotlin.
-- Do NOT just hand over code and say "here is the code."
-- Do NOT leave features missing ("jitna kucch ekekek chije" = include all the
-  one-by-one things).
-
----
-
-## 8. REFERENCE
-
-- Game: **Hunter Assassin** by Ruby Games AS — package `com.rubygames.assassin`
-- Store: https://play.google.com/store/apps/details?id=com.rubygames.assassin
-- Genre: Top-down stealth / arcade
-- Hook: "Control the assassin and hunt down your targets one by one. Use your
-  surroundings and shadows to stay hidden from flashlights. Attack swiftly and
-  escape without being spotted. Each eliminated target drops valuable gems. Use
-  gems to unlock faster assassins."
+- Old web prototype (index.html, game.js, style.css) is still in the repo from an earlier
+  step. It is not part of the Android deliverable and can be ignored.
