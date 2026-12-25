@@ -1,1 +1,153 @@
-Build. Same clone game same ekekek lave. Boundel. Speed sound all [https://play.google.com/store/apps/details?id=com.rubygames.assassin](https://play.google.com/store/apps/details?id=com.rubygames.assassin).  And. Code nahe meri ko full app aab build krke do Google ya koi free app builder tool use karo meri ko. Kucch nahe matlab Kotlin ok     Matlb tum meri ko code na dena. Tum code banave us ko app banave fir app meri ko do. Ok.    Do ok air full same to same jitna kucch ekekek chije. Same shadow clone ok full
+# FULL BUILD PROMPT — "Hunter Assassin" Shadow-Clone Stealth Game (Clone)
+
+> Original request (kept for reference):
+> "Build. Same clone game same ekekek lave. Boundel. Speed sound all
+> https://play.google.com/store/apps/details?id=com.rubygames.assassin
+> And. Code nahe meri ko full app aab build krke do Google ya koi free app
+> builder tool use karo meri ko. Kucch nahe matlab Kotlin ok. Matlb tum meri
+> ko code na dena. Tum code banave us ko app banave fir app meri ko do. Ok.
+> Do ok air full same to same jitna kucch ekekek chije. Same shadow clone ok full"
+
+> Reference screenshots captured by the user (use these as the visual bible for
+> the clone — they show the real game's layout, characters, HUD and feel):
+>   - Screenshot_20261225-092210.png
+>   - Screenshot_20261225-092212.png
+>   - Screenshot_20261225-092214.png
+>   - Screenshot_20261225-092215.png
+>   - Screenshot_20261225-092216.png
+>   - Screenshot_20261225-092217.png
+> (Note: these PNGs sit next to this file in the repo. A builder/agent should
+>  open each one and match the clone's look-and-feel to what is shown.)
+
+---
+
+## 1. GOAL
+
+Build a **complete, playable, installable app** that is a **same-to-same clone**
+of the Android game **"Hunter Assassin"** by **Ruby Games**
+(package `com.rubygames.assassin`;
+store: https://play.google.com/store/apps/details?id=com.rubygames.assassin).
+
+Deliver the **finished app**, not just source code. The user does NOT want a
+code dump — they want a built, runnable product they can open and play.
+
+This repo already contains a working **web build** of the clone (index.html +
+game.js + style.css) that runs in any mobile/desktop browser and is deployable
+to Vercel. Use it as the baseline and extend it to match the screenshots.
+
+---
+
+## 2. "FULL / SAME-TO-SAME" MUST-HAVES
+
+- **Same core loop**: top-down stealth assassination.
+- **Shadow-clone + one-by-one ("ekekek lave") mechanic**: hunt targets one at a
+  time; the player leaves a *shadow* that mimics movement and can also be seen
+  by guards (risk + tool). Match the screenshots' shadow/clone behaviour.
+- **Same visual style**: dark rooms, hiding in shadows, guard flashlight/vision
+  cones, hooded assassin.
+- **Same progression**: clear a room -> next, harder room; compact maze-like
+  maps; difficulty rises with depth.
+- **Same reward loop**: eliminated targets drop **gems**; gems unlock faster /
+  tougher assassins.
+- **Same controls**: one-thumb / tap-to-move; whole game from a single thumb.
+- **Sound + Speed + Bundle ("Boundel")**: background music, SFX (steps, stab,
+  gunfire, gem pickup, win/lose), smooth 60 FPS movement, everything bundled
+  into ONE shippable app.
+
+---
+
+## 3. DETAILED GAME SPEC
+
+### Perspective / Camera
+- Top-down 2D. Camera follows assassin; one enclosed room/maze per level.
+
+### Player (Assassin)
+- Hooded dark character; tap/hold destination -> walks there automatically.
+- Health (few hits = death). Hidden in shadows; uses shadow to flank.
+
+### Shadow Clone
+- Echoes the player's path with a short delay. Guards can detect the shadow too,
+  so it is both a risk and a distraction tool. (Expand from the baseline.)
+
+### Enemies (Guards / Targets)
+- Armed guards patrol fixed routes, each with a **vision cone / flashlight**.
+- If the assassin (or its shadow) enters the cone with line-of-sight, the guard
+  shoots and health drops fast.
+- Attack a guard **from behind / while unseen** to eliminate instantly.
+- Each kill drops **gems**.
+
+### Levels ("one-by-one")
+- One maze room with N guards; clear all to finish.
+- Hundreds of short levels (<1 min each); guard count/difficulty scale up.
+
+### Progression / Economy
+- Gems unlock new assassins (faster/tougher) and upgrades (speed, health, dmg).
+- Simple in-app hunter/upgrade menu. Free-to-play (light or no ads).
+
+### Audio
+- BGM loop + SFX (step, stab/kill, gunfire when spotted, gem, win, fail) +
+  master volume in settings.
+
+### Feel / Performance
+- Smooth 60 FPS, responsive one-tap controls, offline play (no login required).
+
+---
+
+## 4. PLATFORM & TECHNOLOGY
+
+- **Target**: a mobile-friendly app. The repo baseline is a **web app**
+  (HTML5 Canvas + vanilla JS) that installs to the home screen and runs like an
+  app on phones — deployable free via **Vercel** (connected). A native Android
+  APK/AAB is also acceptable if built with a free tool / **Kotlin** (user OK
+  with Kotlin: "Kucch nahe matlab Kotlin ok").
+- **Build approach**: free app builder / game engine (Unity, Godot, Flutter,
+  MIT App Inventor, Thunkable) OR Kotlin. The user is fine with any.
+- **Deliverable**: the **full built app** (installable APK/AAB or live web URL),
+  NOT only source code. If code is produced, also compile & ship the app.
+
+---
+
+## 5. CI / DEPLOY (this repo)
+
+- `.github/workflows/deploy.yml` checks out the code, sets up Node, validates
+  `index.html` / `game.js` / `style.css` (incl. `node --check game.js`), then
+  deploys to **Vercel** via `amondnet/vercel-action`.
+- Required GitHub Secrets (add in repo Settings > Secrets):
+  `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`.
+- Trigger: push to `main` or manual `workflow_dispatch`.
+
+---
+
+## 6. DELIVERABLES (hand the user)
+
+1. A working, installable/playable clone of Hunter Assassin — shadow-clone
+   stealth, one-by-one elimination, gems, unlockable assassins, sound, smooth
+   speed — matching the six reference screenshots.
+2. Brief install/play instructions.
+3. (If generated) the project/source, but the **built app is the primary
+   deliverable**.
+
+---
+
+## 7. HARD CONSTRAINTS (from the user)
+
+- Build the FULL app — do not stop at code.
+- Same-to-same clone of the referenced Hunter Assassin game.
+- Include the shadow-clone / one-by-one mechanic.
+- Include sound, speed, and bundle everything into one app.
+- Use a free app builder or Kotlin.
+- Do NOT just hand over code and say "here is the code."
+- Do NOT leave features missing ("jitna kucch ekekek chije" = include all the
+  one-by-one things).
+
+---
+
+## 8. REFERENCE
+
+- Game: **Hunter Assassin** by Ruby Games AS — package `com.rubygames.assassin`
+- Store: https://play.google.com/store/apps/details?id=com.rubygames.assassin
+- Genre: Top-down stealth / arcade
+- Hook: "Control the assassin and hunt down your targets one by one. Use your
+  surroundings and shadows to stay hidden from flashlights. Attack swiftly and
+  escape without being spotted. Each eliminated target drops valuable gems. Use
+  gems to unlock faster assassins."

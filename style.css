@@ -1,0 +1,17 @@
+* { margin:0; padding:0; box-sizing:border-box; }
+html,body { height:100%; background:#0b0e14; overflow:hidden;
+  font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+#hud { position:fixed; top:0; left:0; right:0; display:flex;
+  justify-content:space-between; padding:10px 14px; color:#cfe;
+  font-weight:600; z-index:5; text-shadow:0 1px 3px #000; letter-spacing:.3px; }
+#game { display:block; width:100vw; height:100vh; touch-action:none; }
+#overlay { position:fixed; inset:0; display:flex; align-items:center;
+  justify-content:center; background:rgba(5,8,14,.82); z-index:10; }
+.card { background:#141a26; border:1px solid #2a3346; border-radius:16px;
+  padding:28px 26px; max-width:340px; text-align:center; color:#e8eefc;
+  box-shadow:0 20px 60px rgba(0,0,0,.5); }
+.card h1 { font-size:20px; margin-bottom:12px; color:#7cf; }
+.card p { font-size:14px; line-height:1.55; color:#aab6cc; margin-bottom:18px; }
+button { background:#46e0c0; color:#06231d; border:0; padding:12px 24px;
+  border-radius:10px; font-size:15px; font-weight:800; cursor:pointer; }
+button:active { transform:scale(.97); }
