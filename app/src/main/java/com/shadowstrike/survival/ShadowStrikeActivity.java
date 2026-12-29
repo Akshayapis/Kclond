@@ -273,7 +273,7 @@ public final class ShadowStrikeActivity extends Activity {
         scroll.setBackground(panelBackground(190));
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(width), ViewGroup.LayoutParams.MATCH_PARENT, gravity);
         if (gravity == Gravity.CENTER) {
-            params.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+            params.height = dp(300);
             params.width = dp(width);
         }
         scroll.setLayoutParams(params);
@@ -330,7 +330,10 @@ public final class ShadowStrikeActivity extends Activity {
         Button button = button(title, 0xff354b5c);
         button.setTextSize(10);
         button.setOnClickListener(v -> engineAction(action));
-        parent.addView(button, new LinearLayout.LayoutParams(dp(62), dp(42)));
+        LinearLayout.LayoutParams params = parent.getOrientation() == LinearLayout.VERTICAL
+                ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42))
+                : new LinearLayout.LayoutParams(dp(62), dp(42));
+        parent.addView(button, params);
     }
 
     private void addHoldMatchButton(LinearLayout parent, String title, HoldChange change) {
@@ -423,7 +426,9 @@ public final class ShadowStrikeActivity extends Activity {
         hudText.setAlpha(engine.hudOpacity / 100f);
         regionText.setText(engine.lastRegion + "  ·  " + (engine.isNight() ? "NIGHT" : "DAY") +
                 (engine.rainAmount() > 0 ? "  ·  RAIN" : ""));
-        matchInfo.setText("OPPONENTS  " + engine.aliveEnemies() + "/30\nKILLS  " + engine.kills + "  ·  " + (int) engine.matchTime + "s");
+        String vehicleInfo = engine.player.inVehicle && engine.player.vehicle != null
+                ? "\nVEHICLE  " + engine.player.vehicle.spec().name + "  ·  HP " + (int) engine.player.vehicle.health : "";
+        matchInfo.setText("OPPONENTS  " + engine.aliveEnemies() + "/30\nKILLS  " + engine.kills + "  ·  " + (int) engine.matchTime + "s" + vehicleInfo);
         vehicleControls.setVisibility(engine.player.inVehicle ? View.VISIBLE : View.GONE);
         pauseButton.setText(engine.paused ? "RESUME" : "PAUSE");
     }

@@ -36,7 +36,7 @@ public final class GameEngine {
         public final Vec3 position = new Vec3();
         public float yaw, pitch = -.08f, verticalVelocity, health = 100f, maxHealth = 100f;
         public boolean grounded = true, crouched, inVehicle, dead;
-        public float moveSpeed, shootingTimer, reloadTimer, fireCooldown, recoil;
+        public float moveSpeed, shootingTimer, reloadTimer, fireCooldown, recoil, animationTimer;
         public int grenades = 3;
         public Vehicle vehicle;
         public final ArrayList<WeaponState> weapons = new ArrayList<>();
@@ -46,7 +46,7 @@ public final class GameEngine {
 
     public static final class Enemy {
         public final Vec3 position = new Vec3();
-        public float yaw, health, fireCooldown, reloadTimer, thinkTimer, alert, searchTimer;
+        public float yaw, health, fireCooldown, reloadTimer, thinkTimer, alert, searchTimer, deathTimer;
         public int weaponIndex, difficulty, magazine, reserve;
         public boolean alive = true;
         public EnemyState state = EnemyState.PATROL;
@@ -344,6 +344,8 @@ public final class GameEngine {
 
     private void updatePlayer(float dt) {
         if (player.dead) return;
+        player.animationTimer = Math.max(0f, player.animationTimer - dt);
+        String transitionAnimation = player.animation;
         player.fireCooldown = Math.max(0f, player.fireCooldown - dt);
         player.shootingTimer = Math.max(0f, player.shootingTimer - dt);
         player.recoil = Math.max(0f, player.recoil - dt * 2.5f);
@@ -355,7 +357,7 @@ public final class GameEngine {
             Vehicle vehicle = player.vehicle;
             player.position.set(vehicle.position);
             player.yaw = vehicle.heading;
-            player.animation = Math.abs(vehicle.speed) > 1f ? "running" : "idle";
+            if (player.animationTimer <= 0f) player.animation = Math.abs(vehicle.speed) > 1f ? "running" : "idle";
             if (input.fire) shoot();
             return;
         }
@@ -392,6 +394,12 @@ public final class GameEngine {
         } else {
             player.position.y = ground;
             player.grounded = true;
+        }
+        if (player.animationTimer > 0f && transitionAnimation.startsWith("vehicle")) {
+            player.animation = transitionAnimation;
+        } else if (!player.grounded) player.animation = "jump";
+        else if (player.animationTimer <= 0f && !player.crouched && magnitude <= .05f && player.shootingTimer <= 0f) {
+            player.animation = "idle";
         }
         if (input.fire) shoot();
         lastRegion = world.regionAt(player.position.x, player.position.z);
@@ -480,7 +488,7 @@ public final class GameEngine {
         }
         Vec3 end = Vec3.add(origin, Vec3.scale(direction, bestDistance));
         if (bestEnemy != null) {
-            float damage = weapon.damage * (headshot ? 2.25f : 1f);
+            float damage = weapon.damage * (headshot ? (selectedMode == 2 ? 3.2f : 2.25f) : 1f);
             damageEnemy(bestEnemy, damage, byPlayer);
             effects.add(new Effect(end, end, .22f, 2, headshot ? 0xffd36a : 0xff7040));
         } else {
@@ -508,6 +516,7 @@ public final class GameEngine {
         if (enemy.health <= 0) {
             enemy.health = 0;
             enemy.alive = false;
+            enemy.deathTimer = 1.4f;
             enemy.state = EnemyState.DEAD;
             if (byPlayer) {
                 kills++;
@@ -531,7 +540,7 @@ public final class GameEngine {
 
     private void updateEnemies(float dt) {
         for (Enemy enemy : enemies) {
-            if (!enemy.alive) continue;
+            if (!enemy.alive) { enemy.deathTimer = Math.max(0f, enemy.deathTimer - dt); continue; }
             enemy.fireCooldown = Math.max(0f, enemy.fireCooldown - dt);
             enemy.alert = Math.max(0f, enemy.alert - dt);
             enemy.thinkTimer -= dt;
@@ -665,7 +674,11 @@ public final class GameEngine {
         if (distance > weapon.range || !world.lineOfSight(enemy.position, targetPosition)) return;
         if (enemy.magazine <= 0) {
             if (enemy.reserve > 0) enemy.reloadTimer = weapon.reloadTime;
-            else enemy.weaponIndex = (enemy.weaponIndex + 1) % WEAPON_COUNT;
+            else {
+                enemy.weaponIndex = (enemy.weaponIndex + 1) % WEAPON_COUNT;
+                enemy.magazine = GameData.WEAPONS[enemy.weaponIndex].magazine;
+                enemy.reserve = GameData.WEAPONS[enemy.weaponIndex].reserve;
+            }
             enemy.fireCooldown = .5f;
             return;
         }
@@ -756,6 +769,7 @@ public final class GameEngine {
             player.position.set(nearest.position);
             player.crouched = false;
             player.animation = "vehicleEnter";
+            player.animationTimer = .55f;
             emitSound("vehicle");
         } else emitSound("empty");
     }
@@ -772,6 +786,7 @@ public final class GameEngine {
         player.inVehicle = false;
         player.vehicle = null;
         player.animation = "vehicleExit";
+        player.animationTimer = .55f;
         clearDriveInput();
         emitSound("vehicle");
     }

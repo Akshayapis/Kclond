@@ -79,6 +79,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
     private boolean shadowSupported;
     private int width = 1, height = 1;
     private long lastFrame;
+    private float frameDt = .016f;
     private FloatBuffer lineBuffer;
     private final float[] rainDrops = new float[220 * 4];
     private final Random rainRandom = new Random(0x5a17);
@@ -169,6 +170,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         long now = System.nanoTime();
         float dt = lastFrame == 0 ? .016f : Math.min(.05f, (now - lastFrame) / 1000000000f);
         lastFrame = now;
+        frameDt = dt;
         engine.update(dt);
         ensureWorldChunks();
         if (engine.screen == GameEngine.Screen.LOBBY) drawLobby();
@@ -189,7 +191,8 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
                 chunk.near = buildChunk(x, z, chunkSize, true);
                 chunk.far = buildChunk(x, z, chunkSize, false);
                 chunk.water = buildWater(x, z, chunkSize);
-                register(chunk.near); register(chunk.far); register(chunk.water);
+                register(chunk.near); register(chunk.far);
+                if (chunk.water != null) register(chunk.water);
                 chunks.add(chunk);
             }
         }
@@ -346,6 +349,13 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         MeshBuilder b = new MeshBuilder();
         float minX = -World.HALF + chunkX * chunkSize, minZ = -World.HALF + chunkZ * chunkSize;
         int segments = 16;
+        boolean intersects = false;
+        for (int i = 0; i <= segments; i++) {
+            float z = minZ + chunkSize * i / segments;
+            float center = World.riverCenter(z, engine.world.mapIndex);
+            if (center + 34f >= minX && center - 34f <= minX + chunkSize) { intersects = true; break; }
+        }
+        if (!intersects) return null;
         int start = b.vertexCount();
         for (int i = 0; i <= segments; i++) {
             float z = minZ + chunkSize * i / segments;
@@ -426,7 +436,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         drawVehicles();
         drawEnemies();
         if (!firstPerson || engine.player.inVehicle) {
-            int character = engine.player.inVehicle ? engine.selectedCharacter : engine.selectedCharacter;
+            int character = engine.selectedCharacter;
             drawHumanoid(engine.player.position, engine.player.yaw, character, engine.selectedOutfit,
                     engine.player.animation, engine.matchTime, currentWeaponIndex(), engine.player.inVehicle ? .78f : 1f, true);
         }
@@ -435,7 +445,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         drawRain(eye, projection, view, dtForWeather());
     }
 
-    private float dtForWeather() { return .016f; }
+    private float dtForWeather() { return frameDt; }
 
     private float[] makeLightVP(Vec3 focus, Vec3 sun) {
         Vec3 eye = Vec3.add(focus, Vec3.scale(sun, 150f));
@@ -534,7 +544,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
             Mat4 weaponRoot = Mat4.multiply(root, Mat4.translation(.30f, 1.12f + crouch * .2f, .48f + shoot * .25f));
             weaponRoot = Mat4.multiply(weaponRoot, Mat4.rotationX(-.10f + reload));
             drawMesh(models.weapons[positiveModulo(weaponIndex, models.weapons.length)], weaponRoot,
-                    showWeapon ? skinTint(engine.selectedSkin) : 0xffffff, .04f, 1f);
+                    characterIndex == engine.selectedCharacter ? skinTint(engine.selectedSkin) : 0xffffff, .04f, 1f);
         }
     }
 
@@ -577,9 +587,9 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
 
     private void drawEnemies() {
         for (GameEngine.Enemy enemy : engine.enemies) {
-            if (!enemy.alive || Vec3.distance2D(engine.player.position, enemy.position) > 300f) continue;
+            if ((!enemy.alive && enemy.deathTimer <= 0f) || Vec3.distance2D(engine.player.position, enemy.position) > 300f) continue;
             int character = (enemy.weaponIndex + enemy.difficulty * 3) % GameData.CHARACTERS.length;
-            String animation = enemy.state == GameEngine.EnemyState.ATTACK ? "shoot" : enemy.state == GameEngine.EnemyState.PATROL ? "walk" : "idle";
+            String animation = !enemy.alive ? "death" : enemy.state == GameEngine.EnemyState.ATTACK ? "shoot" : enemy.state == GameEngine.EnemyState.PATROL ? "walk" : "idle";
             drawHumanoid(enemy.position, enemy.yaw, character, enemy.difficulty + 1, animation,
                     engine.matchTime + enemy.position.x * .01f, enemy.weaponIndex, 1f, true);
         }

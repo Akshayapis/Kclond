@@ -34,47 +34,99 @@ public class GameEngineTest {
         assertEquals(6, engine.vehicles.size());
         assertEquals(2, engine.player.weapons.size());
         assertTrue(engine.pickups.size() >= 70);
-        assertTrue(engine.aliveEnemies() == 30);
+        assertEquals(30, engine.aliveEnemies());
     }
 
-    @Test public void shootingConsumesAmmoAndDamagesTarget() {
-        GameEngine engine = new GameEngine();
-        engine.startMatch();
-        GameEngine.Enemy target = engine.enemies.get(0);
-        target.position.set(engine.player.position.x, engine.player.position.y, engine.player.position.z + 10f);
-        target.health = 1000f;
-        engine.player.yaw = 0;
-        engine.player.pitch = 0;
-        engine.player.fireCooldown = 0;
-        GameEngine.WeaponState state = engine.currentWeaponState();
-        int magazine = state.magazine;
-        engine.shoot();
-        assertEquals(magazine - 1, state.magazine);
-        assertTrue(target.health < 1000f);
-        assertFalse(engine.effects.isEmpty());
+    @Test public void everyWeaponFiresAndConsumesAmmo() {
+        for (int i = 0; i < GameData.WEAPONS.length; i++) {
+            GameEngine engine = new GameEngine();
+            engine.selectedWeapon = i;
+            engine.startMatch();
+            GameEngine.Enemy target = engine.enemies.get(0);
+            target.position.set(engine.player.position.x, engine.player.position.y, engine.player.position.z + 8f);
+            target.health = 10000f;
+            engine.player.yaw = 0;
+            engine.player.pitch = 0;
+            engine.player.fireCooldown = 0;
+            GameEngine.WeaponState state = engine.currentWeaponState();
+            int magazine = state.magazine;
+            engine.shoot();
+            assertEquals("weapon " + i + " ammo", magazine - 1, state.magazine);
+            assertTrue("weapon " + i + " hit", target.health < 10000f);
+            assertFalse("weapon " + i + " effects", engine.effects.isEmpty());
+        }
     }
 
-    @Test public void reloadStartsAndVehicleCanBeDrivenAndExited() {
+    @Test public void reloadCompletesAndTransfersReserveAmmo() {
         GameEngine engine = new GameEngine();
         engine.startMatch();
+        quietEnemies(engine);
+        engine.pickups.clear();
         GameEngine.WeaponState state = engine.currentWeaponState();
+        GameData.Weapon weapon = GameData.WEAPONS[state.weaponIndex];
         state.magazine = 0;
         state.reserve = 20;
         engine.player.reloadTimer = 0;
         engine.reload();
         assertTrue(engine.player.reloadTimer > 0);
+        for (int i = 0; i < 60; i++) engine.update(.05f);
+        assertEquals(weapon.magazine, state.magazine);
+        assertEquals(20 - weapon.magazine, state.reserve);
+        assertEquals(0f, engine.player.reloadTimer, .001f);
+    }
 
-        GameEngine.Vehicle vehicle = engine.vehicles.get(0);
-        vehicle.position.set(engine.player.position.x + 2, engine.player.position.y, engine.player.position.z);
-        vehicle.occupied = false;
-        engine.enterExitVehicle();
-        assertTrue(engine.player.inVehicle);
-        engine.setThrottle(1);
-        float oldX = vehicle.position.x, oldZ = vehicle.position.z;
+    @Test public void everyVehicleAcceleratesAndCanBeExited() {
+        for (int i = 0; i < GameData.VEHICLES.length; i++) {
+            GameEngine engine = new GameEngine();
+            engine.startMatch();
+            quietEnemies(engine);
+            GameEngine.Vehicle vehicle = engine.vehicles.get(i);
+            engine.player.position.set(vehicle.position.x + 2f, vehicle.position.y, vehicle.position.z);
+            vehicle.occupied = false;
+            engine.enterExitVehicle();
+            assertTrue("vehicle " + i + " enter", engine.player.inVehicle);
+            engine.setThrottle(1);
+            float oldX = vehicle.position.x, oldZ = vehicle.position.z;
+            engine.update(.05f);
+            assertTrue("vehicle " + i + " drive", vehicle.speed != 0f
+                    || oldX != vehicle.position.x || oldZ != vehicle.position.z);
+            engine.enterExitVehicle();
+            assertFalse("vehicle " + i + " exit", engine.player.inVehicle);
+        }
+    }
+
+    @Test public void pickupsGrenadesAndAiFireAreSimulated() {
+        GameEngine engine = new GameEngine();
+        engine.startMatch();
+        quietEnemies(engine);
+        GameEngine.Pickup pickup = engine.pickups.get(0);
+        pickup.kind = 0;
+        pickup.weaponIndex = 14;
+        pickup.position.set(engine.player.position);
+        engine.update(.016f);
+        assertTrue(ownsWeapon(engine, 14));
+
+        engine.pickups.clear();
+        engine.player.health = 10000f;
+        engine.throwGrenade();
+        assertEquals(1, engine.grenades.size());
+        assertEquals(2, engine.player.grenades);
+        for (int i = 0; i < 55; i++) engine.update(.05f);
+        assertTrue(engine.grenades.isEmpty());
+
+        GameEngine.Enemy shooter = engine.enemies.get(0);
+        GameEngine.Enemy target = engine.enemies.get(1);
+        shooter.position.set(engine.player.position);
+        target.position.set(shooter.position.x, shooter.position.y, shooter.position.z + 1f);
+        shooter.state = GameEngine.EnemyState.ATTACK;
+        shooter.targetEnemy = target;
+        shooter.targetPlayer = false;
+        shooter.thinkTimer = 999f;
+        shooter.fireCooldown = 0;
+        shooter.magazine = 30;
+        int effects = engine.effects.size();
         engine.update(.05f);
-        assertTrue(vehicle.speed != 0 || oldX != vehicle.position.x || oldZ != vehicle.position.z);
-        engine.enterExitVehicle();
-        assertFalse(engine.player.inVehicle);
+        assertTrue(engine.effects.size() > effects);
     }
 
     @Test public void winAndReturnToLobbyAreRealStateTransitions() {
@@ -97,5 +149,19 @@ public class GameEngineTest {
         Vec3 rotated = Mat4.transformPoint(Mat4.rotationY((float) Math.PI / 2), 0, 0, 1);
         assertEquals(1, rotated.x, .001);
         assertEquals(0, rotated.z, .001);
+    }
+
+    private static boolean ownsWeapon(GameEngine engine, int index) {
+        for (GameEngine.WeaponState state : engine.player.weapons) if (state.weaponIndex == index) return true;
+        return false;
+    }
+
+    private static void quietEnemies(GameEngine engine) {
+        for (GameEngine.Enemy enemy : engine.enemies) {
+            enemy.thinkTimer = 999f;
+            enemy.fireCooldown = 999f;
+            enemy.state = GameEngine.EnemyState.PATROL;
+            enemy.position.set(1300f + enemy.difficulty, engine.world.heightAt(1300f, 1300f), 1300f);
+        }
     }
 }
