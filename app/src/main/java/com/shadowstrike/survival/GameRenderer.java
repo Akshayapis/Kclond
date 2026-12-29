@@ -400,7 +400,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         currentProjection = projection;
         currentView = view;
 
-        Vec3 sun = new Vec3(.45f, .35f + engine.dayFactor() * .65f, .25f).normalize();
+        Vec3 sun = Vec3.normalize(new Vec3(.45f, .35f + engine.dayFactor() * .65f, .25f));
         float[] lightVP = makeLightVP(focus, sun);
         if (engine.graphicsQuality > 0 && shadowSupported) renderShadowMap(focus, sun, lightVP);
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
@@ -492,6 +492,11 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         models.sky.draw();
         GLES30.glDepthMask(true);
         GLES30.glEnable(GLES30.GL_DEPTH_TEST);
+    }
+
+    private int currentWeaponIndex() {
+        GameEngine.WeaponState state = engine.currentWeaponState();
+        return state == null ? 0 : state.weaponIndex;
     }
 
     private void drawHumanoid(Vec3 position, float yaw, int characterIndex, int outfit, String animation,
