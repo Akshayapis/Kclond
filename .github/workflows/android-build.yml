@@ -30,7 +30,18 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Compile and run JVM tests
-        run: ./gradlew clean testDebugUnitTest assembleDebug bundleDebug --stacktrace
+        run: |
+          set +e
+          ./gradlew clean testDebugUnitTest assembleDebug bundleDebug --stacktrace > gradle-build.log 2>&1
+          status=$?
+          set -e
+          tail -300 gradle-build.log
+          if [ "$status" -ne 0 ]; then
+            grep -Ei 'error:|failure:|what went wrong|execution failed|could not|compilation|exception' gradle-build.log | head -100 | while IFS= read -r line; do
+              echo "::error::${line}"
+            done || true
+          fi
+          exit "$status"
 
       - name: Upload APK and AAB artifacts
         uses: actions/upload-artifact@v4
