@@ -43,6 +43,22 @@ jobs:
           fi
           exit "$status"
 
+      - name: Report JVM test failures
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          def clean(value):
+              return value.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          for report in Path('app/build/test-results/testDebugUnitTest').glob('*.xml'):
+              root = ET.parse(report).getroot()
+              for case in root.iter('testcase'):
+                  for failure in list(case.findall('failure')) + list(case.findall('error')):
+                      message = case.attrib.get('name', 'test') + ': ' + failure.attrib.get('message', 'failed')
+                      print('::error::' + clean(message))
+          PY
+
       - name: Upload APK and AAB artifacts
         uses: actions/upload-artifact@v4
         with:
