@@ -35,7 +35,7 @@ public final class GameEngine {
     public static final class Player {
         public final Vec3 position = new Vec3();
         public float yaw, pitch = -.08f, verticalVelocity, health = 100f, maxHealth = 100f;
-        public boolean grounded = true, crouched, inVehicle, dead;
+        public boolean grounded = true, crouched, inVehicle, dead, triggerHeld;
         public float moveSpeed, shootingTimer, reloadTimer, fireCooldown, recoil, animationTimer;
         public int grenades = 3;
         public Vehicle vehicle;
@@ -318,6 +318,7 @@ public final class GameEngine {
         world = new World(selectedMap);
         input.fire = false;
         input.aim = false;
+        player.triggerHeld = false;
         clearDriveInput();
         setMoveInput(0, 0);
         emitSound("lobby");
@@ -358,7 +359,7 @@ public final class GameEngine {
             player.position.set(vehicle.position);
             player.yaw = vehicle.heading;
             if (player.animationTimer <= 0f) player.animation = Math.abs(vehicle.speed) > 1f ? "running" : "idle";
-            if (input.fire) shoot();
+            updateTrigger();
             return;
         }
 
@@ -401,8 +402,15 @@ public final class GameEngine {
         else if (player.animationTimer <= 0f && !player.crouched && magnitude <= .05f && player.shootingTimer <= 0f) {
             player.animation = "idle";
         }
-        if (input.fire) shoot();
+        updateTrigger();
         lastRegion = world.regionAt(player.position.x, player.position.z);
+    }
+
+    private void updateTrigger() {
+        boolean held = input.fire;
+        GameData.Weapon weapon = currentWeaponSpec();
+        if (held && (weapon == null || weapon.automatic || !player.triggerHeld)) shoot();
+        player.triggerHeld = held;
     }
 
     private void finishReload() {
@@ -469,7 +477,7 @@ public final class GameEngine {
     }
 
     private void fireRay(Vec3 origin, Vec3 direction, GameData.Weapon weapon, boolean byPlayer) {
-        float bestDistance = weapon.range;
+        float bestDistance = Math.min(weapon.range, world.raycastDistance(origin, direction, weapon.range));
         Enemy bestEnemy = null;
         boolean headshot = false;
         for (Enemy enemy : enemies) {
@@ -887,6 +895,7 @@ public final class GameEngine {
         resultMessage = win ? "SURVIVOR — all 30 opponents eliminated" : "ELIMINATED — return, rearm and try again";
         input.fire = false;
         input.aim = false;
+        player.triggerHeld = false;
         clearDriveInput();
         setMoveInput(0, 0);
         emitSound(win ? "victory" : "defeat");

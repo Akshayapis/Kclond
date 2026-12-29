@@ -212,6 +212,22 @@ public final class World {
         return best == null ? new Vec3(from.x + 20f, from.y, from.z + 20f) : best.copy();
     }
 
+
+    /** Returns the distance to the first solid terrain/building hit along a ray. */
+    public float raycastDistance(Vec3 origin, Vec3 direction, float maxDistance) {
+        for (float distance = 1f; distance < maxDistance; distance += 2f) {
+            float x = origin.x + direction.x * distance;
+            float y = origin.y + direction.y * distance;
+            float z = origin.z + direction.z * distance;
+            if (x < -HALF || x > HALF || z < -HALF || z > HALF || y < heightAt(x, z)) return distance;
+            for (Building building : buildings) {
+                if (building.kind.equals("runway")) continue;
+                if (building.contains(x, z, 0f) && y < heightAt(building.x, building.z) + building.height) return distance;
+            }
+        }
+        return maxDistance;
+    }
+
     public String regionAt(float x, float z) {
         if (Vec3.distance2D(new Vec3(x, 0, z), new Vec3(-690, 0, -520)) < 260) return "Blackwater City";
         if (Vec3.distance2D(new Vec3(x, 0, z), new Vec3(690, 0, -690)) < 240) return "Sentinel Base";

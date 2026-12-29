@@ -43,7 +43,7 @@ public class GameEngineTest {
             engine.selectedWeapon = i;
             engine.startMatch();
             GameEngine.Enemy target = engine.enemies.get(0);
-            target.position.set(engine.player.position.x, engine.player.position.y, engine.player.position.z + 8f);
+            target.position.set(engine.player.position.x, engine.player.position.y, engine.player.position.z + 1f);
             target.health = 10000f;
             engine.player.yaw = 0;
             engine.player.pitch = 0;
@@ -140,6 +140,39 @@ public class GameEngineTest {
         engine.returnToLobby();
         assertEquals(GameEngine.Screen.LOBBY, engine.screen);
         assertEquals(0, engine.enemies.size());
+    }
+
+    @Test public void semiAutomaticWeaponRequiresTriggerRelease() {
+        GameEngine engine = new GameEngine();
+        engine.selectedWeapon = 4;
+        engine.startMatch();
+        quietEnemies(engine);
+        engine.pickups.clear();
+        GameEngine.WeaponState state = engine.currentWeaponState();
+        int initial = state.magazine;
+        engine.input.fire = true;
+        engine.update(.016f);
+        assertEquals(initial - 1, state.magazine);
+        engine.player.fireCooldown = 0;
+        engine.update(.016f);
+        assertEquals("held semi-auto trigger must not repeat", initial - 1, state.magazine);
+        engine.input.fire = false;
+        engine.player.fireCooldown = 0;
+        engine.update(.016f);
+        engine.input.fire = true;
+        engine.player.fireCooldown = 0;
+        engine.update(.016f);
+        assertEquals(initial - 2, state.magazine);
+    }
+
+    @Test public void bulletsCollideWithWorldGeometry() {
+        World world = new World(0);
+        World.Building building = world.buildings.get(0);
+        float startZ = building.z - building.depth * .5f - 2f;
+        Vec3 origin = new Vec3(building.x, world.heightAt(building.x, building.z) + 1f, startZ);
+        float hit = world.raycastDistance(origin, new Vec3(0, 0, 1), building.depth + 12f);
+        assertTrue(hit > 0f);
+        assertTrue(hit < building.depth + 12f);
     }
 
     @Test public void matrixTransformUsesOpenGLConventions() {
