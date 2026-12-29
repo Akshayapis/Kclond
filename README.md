@@ -35,4 +35,6 @@ The app requests OpenGL ES 3.0 and does **not** request internet permission. Ins
 
 ## Verification status
 
-Source and JVM tests are provided for deterministic world, content, combat, vehicle, state-transition, and matrix behavior. Device rendering and touch input require an Android device/emulator; do not interpret a successful host-side build as an on-device gameplay certification.
+The CI workflow runs 11 JVM tests covering deterministic world generation, all 15 weapon configurations, reloads, all 6 vehicles, pickups, grenades, AI firing, trigger semantics, world collision, state transitions, and matrix math. Tagged builds also assemble and upload both APK and AAB files and create named release assets.
+
+Device rendering, shader compilation on a physical GPU, and touch input still require an Android device or emulator for final on-device certification; a successful host-side build is not represented as an on-device gameplay certification. The supplied APK is a debug-signed, installable build. The AAB is generated for store workflows; use the appropriate release signing configuration before public store submission.

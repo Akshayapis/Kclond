@@ -359,7 +359,6 @@ public final class GameEngine {
             player.position.set(vehicle.position);
             player.yaw = vehicle.heading;
             if (player.animationTimer <= 0f) player.animation = Math.abs(vehicle.speed) > 1f ? "running" : "idle";
-            updateTrigger();
             return;
         }
 
@@ -754,7 +753,7 @@ public final class GameEngine {
             vehicle.position.y = world.heightAt(vehicle.position.x, vehicle.position.z);
             player.position.set(vehicle.position);
             player.yaw = vehicle.heading;
-            if (input.fire) shoot();
+            updateTrigger();
         }
     }
 
