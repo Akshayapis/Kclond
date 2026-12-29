@@ -70,8 +70,9 @@ public class GameEngineTest {
         engine.reload();
         assertTrue(engine.player.reloadTimer > 0);
         for (int i = 0; i < 60; i++) engine.update(.05f);
-        assertEquals(weapon.magazine, state.magazine);
-        assertEquals(20 - weapon.magazine, state.reserve);
+        int expectedLoaded = Math.min(weapon.magazine, 20);
+        assertEquals(expectedLoaded, state.magazine);
+        assertEquals(20 - expectedLoaded, state.reserve);
         assertEquals(0f, engine.player.reloadTimer, .001f);
     }
 
