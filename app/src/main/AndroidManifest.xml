@@ -7,7 +7,7 @@
     <application
         android:allowBackup="true"
         android:label="Shadow Strike: Battle Survival"
-        android:theme="@android:style/Theme.Material.NoTitleBar.Fullscreen"
+        android:theme="@style/ShadowStrikeTheme"
         android:hardwareAccelerated="true">
         <activity
             android:name=".ShadowStrikeActivity"
