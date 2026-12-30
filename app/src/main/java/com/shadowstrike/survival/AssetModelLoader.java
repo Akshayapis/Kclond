@@ -4,6 +4,7 @@ import android.content.res.AssetManager;
 
 import java.io.BufferedInputStream;
 import java.io.DataInputStream;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashMap;
@@ -27,10 +28,11 @@ public final class AssetModelLoader {
 
     /** Returns false for an optional model that is not packaged in this build. */
     public boolean hasModel(String name) throws IOException {
-        String[] directories = assets.list("models");
-        if (directories == null) return false;
-        for (String directory : directories) if (name.equals(directory)) return true;
-        return false;
+        try (InputStream probe = assets.open("models/" + name + "/model.kcm")) {
+            return true;
+        } catch (FileNotFoundException missing) {
+            return false;
+        }
     }
 
     public Model load(String name) throws IOException {
