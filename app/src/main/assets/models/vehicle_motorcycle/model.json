@@ -1,0 +1,20 @@
+{
+  "source": "vehicle-motorcycle.glb",
+  "parts": 4,
+  "vertices": 1786,
+  "triangles": 960,
+  "bounds_min": [
+    -0.49241024778226317,
+    0.0,
+    -1.1
+  ],
+  "bounds_max": [
+    0.49241024778226317,
+    1.1438202131950943,
+    1.1
+  ],
+  "scale": 0.9034702332919635,
+  "textures": [
+    "textures/texture_00.png"
+  ]
+}

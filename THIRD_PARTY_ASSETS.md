@@ -2,9 +2,21 @@
 
 ## Game content
 
-All character, weapon, vehicle, terrain, building, vegetation, sky, particle, and audio content in **Shadow Strike: Battle Survival** is original and generated procedurally by the project source code. No models, textures, maps, sounds, branding, UI, source code, or other assets were extracted from Battleground Survival Shooter or any other game.
+The characters, weapons, terrain, buildings, vegetation, sky, particles, audio, UI, and most vehicle models in **Shadow Strike: Battle Survival** are original and generated procedurally by the project source code. No assets or source code were extracted from Battleground Survival Shooter, Hunter Assassin, or another proprietary game.
 
-The project intentionally has no downloaded game asset pack. The Android framework, Gradle, Android Gradle Plugin, and build tools remain subject to their respective licenses; they are build tools rather than game assets.
+One optional textured model is bundled:
+
+- **Kenney — Starter Kit Racing / vehicle-motorcycle.glb**
+  - Source: https://github.com/KenneyNL/Starter-Kit-Racing
+  - Verified source revision: `2f2e5f2646dda89cb21d4e8539bab60c6e955dc8`
+  - Model: `models/vehicle-motorcycle.glb`
+  - Texture: `models/Textures/colormap.png`
+  - License: CC0 for the included 3D models and assets; the repository's MIT notice is included at `app/src/main/assets/licenses/kenney-starter-kit-racing-readme.md`.
+  - The app bundles a converted KCM copy and the same 512×512 texture pixels. The model is used only for the motorcycle slot; the other vehicle slots retain their procedural models unless a separately reviewed asset is added.
+
+No tree model or texture from an unverified mirror is included in the Android package. Procedural trees and vehicle fallbacks remain available, and missing optional models are handled without disabling gameplay.
+
+The Android framework, Gradle, Android Gradle Plugin, and build tools remain subject to their respective licenses; they are build tools rather than game assets.
 
 ## Offline operation
 

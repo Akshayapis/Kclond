@@ -9,6 +9,7 @@ local.properties
 .idea/
 *.iml
 
-# Existing web preview / OS files
+# Existing web preview / OS files and non-shipping asset research
 .DS_Store
 Thumbs.db
+image-search/

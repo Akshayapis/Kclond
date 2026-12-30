@@ -1,8 +1,11 @@
 package com.shadowstrike.survival;
 
+import android.content.res.AssetManager;
 import android.opengl.GLES30;
+import android.util.Log;
 import android.opengl.GLSurfaceView;
 
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
@@ -19,18 +22,20 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
             "layout(location=0) in vec3 aPosition;\n" +
             "layout(location=1) in vec3 aNormal;\n" +
             "layout(location=2) in vec3 aColor;\n" +
+            "layout(location=3) in vec2 aUv;\n" +
             "uniform mat4 uProjection;\n uniform mat4 uView;\n uniform mat4 uModel;\n" +
-            "out vec3 vNormal;\n out vec3 vColor;\n out vec3 vWorld;\n" +
+            "out vec3 vNormal;\n out vec3 vColor;\n out vec3 vWorld;\n out vec2 vUv;\n" +
             "void main(){\n vec4 world=uModel*vec4(aPosition,1.0);\n vWorld=world.xyz;\n" +
-            "vNormal=mat3(uModel)*aNormal; vColor=aColor;\n" +
+            "vNormal=mat3(uModel)*aNormal; vColor=aColor; vUv=aUv;\n" +
             "gl_Position=uProjection*uView*world;\n}\n";
     private static final String MAIN_FRAGMENT =
             "#version 300 es\nprecision mediump float;\n" +
-            "in vec3 vNormal;\n in vec3 vColor;\n in vec3 vWorld;\n" +
+            "in vec3 vNormal;\n in vec3 vColor;\n in vec3 vWorld;\n in vec2 vUv;\n" +
             "uniform vec3 uCamera;\n uniform vec3 uLightDir;\n uniform vec3 uFogColor;\n" +
             "uniform vec3 uTint;\n uniform float uFogDensity;\n uniform float uAlpha;\n" +
             "uniform float uEmission;\n uniform float uUseShadow;\n uniform float uTime;\n" +
-            "uniform sampler2D uShadowMap;\n uniform mat4 uLightVP;\n out vec4 outColor;\n" +
+            "uniform sampler2D uShadowMap;\n uniform sampler2D uBaseTexture;\n uniform mat4 uLightVP;\n" +
+            "uniform float uUseTexture;\n uniform float uAlphaMode;\n uniform float uAlphaCutoff;\n out vec4 outColor;\n" +
             "void main(){\n vec3 n=normalize(vNormal);\n float diffuse=max(dot(n,normalize(uLightDir)),0.0);\n" +
             "float shadow=1.0;\n vec4 sc=uLightVP*vec4(vWorld,1.0);\n vec3 sp=sc.xyz/sc.w;\n sp=sp*0.5+0.5;\n" +
             "if(uUseShadow>0.5 && sp.z<1.0 && sp.x>0.0 && sp.x<1.0 && sp.y>0.0 && sp.y<1.0){\n" +
@@ -38,9 +43,13 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
             " for(int i=0;i<4;i++){ vec2 off=vec2(float(i%2),float(i/2))*0.0015;\n" +
             "  float depth=texture(uShadowMap,sp.xy+off).r; sum+=((sp.z-bias)>depth)?0.22:1.0; }\n" +
             " shadow=sum*0.25; }\n" +
-            "vec3 base=vColor*uTint; vec3 color=base*(0.30+0.70*diffuse*shadow)+base*uEmission;\n" +
+            // Mesh uploads bottom-up RGBA rows. KCM V is 1-glTF V, so direct
+            // sampling preserves the source glTF image orientation.
+            "vec4 texel=vec4(1.0); if(uUseTexture>0.5) texel=texture(uBaseTexture,vUv);\n" +
+            "float alpha=uAlpha*texel.a; if(uAlphaMode>0.5 && uAlphaMode<1.5 && alpha<uAlphaCutoff) discard;\n" +
+            "vec3 base=vColor*uTint*texel.rgb; vec3 color=base*(0.30+0.70*diffuse*shadow)+base*uEmission;\n" +
             "float dist=distance(vWorld,uCamera); float fog=1.0-exp(-dist*uFogDensity);\n" +
-            "color=mix(color,uFogColor,clamp(fog,0.0,0.88)); outColor=vec4(color,uAlpha);\n}\n";
+            "color=mix(color,uFogColor,clamp(fog,0.0,0.88)); outColor=vec4(color,alpha);\n}\n";
     private static final String SHADOW_VERTEX =
             "#version 300 es\nlayout(location=0) in vec3 aPosition;\n" +
             "uniform mat4 uLightVP; uniform mat4 uModel;\n" +
@@ -69,6 +78,11 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
 
     private final GameEngine engine;
     private final ModelFactory models;
+    private final AssetModelLoader assetLoader;
+    private final AssetModelLoader.Model[] realisticTrees = new AssetModelLoader.Model[4];
+    private final AssetModelLoader.Model[] realisticVehicles = new AssetModelLoader.Model[GameEngine.VEHICLE_COUNT];
+    private Mesh proceduralHeroTree;
+    private Mesh proceduralHeroTreeFar;
     private final ArrayList<Mesh> allMeshes = new ArrayList<>();
     private final ArrayList<Chunk> chunks = new ArrayList<>();
     private World chunkWorld;
@@ -91,7 +105,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
 
     private static final class MainUniforms {
         int projection, view, model, camera, lightDir, fogColor, tint, fogDensity, alpha, emission;
-        int useShadow, time, shadowMap, lightVP;
+        int useShadow, time, shadowMap, lightVP, baseTexture, useTexture, alphaMode, alphaCutoff;
         MainUniforms(int program) {
             projection = GLES30.glGetUniformLocation(program, "uProjection");
             view = GLES30.glGetUniformLocation(program, "uView");
@@ -107,13 +121,32 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
             time = GLES30.glGetUniformLocation(program, "uTime");
             shadowMap = GLES30.glGetUniformLocation(program, "uShadowMap");
             lightVP = GLES30.glGetUniformLocation(program, "uLightVP");
+            baseTexture = GLES30.glGetUniformLocation(program, "uBaseTexture");
+            useTexture = GLES30.glGetUniformLocation(program, "uUseTexture");
+            alphaMode = GLES30.glGetUniformLocation(program, "uAlphaMode");
+            alphaCutoff = GLES30.glGetUniformLocation(program, "uAlphaCutoff");
         }
     }
 
-    public GameRenderer(GameEngine engine) {
+    public GameRenderer(GameEngine engine) { this(engine, null); }
+
+    public GameRenderer(GameEngine engine, AssetManager assets) {
         this.engine = engine;
         this.models = new ModelFactory();
+        this.assetLoader = assets == null ? null : new AssetModelLoader(assets);
+        loadRealisticAssets();
         registerModels();
+        MeshBuilder heroTreeBuilder = new MeshBuilder();
+        heroTreeBuilder.cylinder(0, 1, 0, .18f, .24f, 2f, 7, 0x594636);
+        heroTreeBuilder.cone(0, 2.5f, 0, 1.35f, 2.8f, 9, 0x285b3c);
+        heroTreeBuilder.cone(0, 3.8f, 0, .95f, 2.1f, 9, 0x347148);
+        proceduralHeroTree = heroTreeBuilder.build();
+        register(proceduralHeroTree);
+        MeshBuilder farHeroTreeBuilder = new MeshBuilder();
+        farHeroTreeBuilder.cylinder(0, 1, 0, .18f, .24f, 2f, 7, 0x594636);
+        farHeroTreeBuilder.cone(0, 2.8f, 0, 1.25f, 3.4f, 6, 0x285b3c);
+        proceduralHeroTreeFar = farHeroTreeBuilder.build();
+        register(proceduralHeroTreeFar);
         MeshBuilder platformBuilder = new MeshBuilder();
         platformBuilder.cylinder(0, -.18f, 0, 2.5f, .30f, 32, 0x28323c);
         platformBuilder.cylinder(0, -.02f, 0, 2.1f, .05f, 32, 0x46545a);
@@ -126,6 +159,40 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
             rainDrops[i + 2] = rainRandom.nextFloat() * 80f - 40f;
             rainDrops[i + 3] = 12f + rainRandom.nextFloat() * 15f;
         }
+    }
+
+    private void loadRealisticAssets() {
+        if (assetLoader == null) return;
+        String[] treeNames = {"tree_broadleaf", "tree_island", "tree_island_02", "tree_quiver"};
+        for (int i = 0; i < treeNames.length; i++) {
+            realisticTrees[i] = loadAsset(treeNames[i]);
+            registerAssetModel(realisticTrees[i]);
+        }
+        // Keep this order aligned with GameData.VEHICLES. Only reviewed assets
+        // are packaged; every other slot uses the original procedural model.
+        String[] vehicleNames = {"vehicle_sport", "vehicle_suv", "vehicle_van",
+                "vehicle_pickup", "vehicle_motorcycle", "vehicle_offroad"};
+        for (int i = 0; i < vehicleNames.length; i++) {
+            realisticVehicles[i] = loadAsset(vehicleNames[i]);
+            registerAssetModel(realisticVehicles[i]);
+        }
+    }
+
+    private AssetModelLoader.Model loadAsset(String name) {
+        try {
+            // Optional models are absent from a shipping build until their
+            // provenance is reviewed; absence is a normal fallback, not an error.
+            if (!assetLoader.hasModel(name)) return null;
+            return assetLoader.load(name);
+        } catch (IOException | RuntimeException error) {
+            Log.w("ShadowStrike", "Using procedural fallback for " + name, error);
+            return null;
+        }
+    }
+
+    private void registerAssetModel(AssetModelLoader.Model model) {
+        if (model == null) return;
+        for (Mesh mesh : model.parts) register(mesh);
     }
 
     private void registerModels() {
@@ -315,7 +382,9 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
     }
 
     private void addTrees(MeshBuilder b, float minX, float minZ, float size, boolean detailed) {
-        for (Vec3 tree : engine.world.trees) {
+        for (int treeIndex = 0; treeIndex < engine.world.trees.size(); treeIndex++) {
+            if (isHeroTreeSlot(treeIndex)) continue;
+            Vec3 tree = engine.world.trees.get(treeIndex);
             if (tree.x < minX || tree.x > minX + size || tree.z < minZ || tree.z > minZ + size) continue;
             float ground = tree.y;
             float scale = .75f + (float) (Math.sin(tree.x * 3.1f + tree.z) * .5 + .5) * .65f;
@@ -399,11 +468,9 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         Vec3 direction = GameEngine.directionFromAngles(yaw, pitch);
         boolean firstPerson = engine.input.aim && !engine.player.inVehicle;
         float distance = engine.player.inVehicle ? 8.5f : firstPerson ? 0f : engine.input.aim ? 2.2f : 4.8f;
-        Vec3 eye = Vec3.sub(focus, Vec3.scale(direction, distance));
-        eye.y += firstPerson ? .30f : 1.0f;
-        float ground = engine.world.heightAt(eye.x, eye.z) + .45f;
-        if (eye.y < ground) eye.y = ground;
-        Vec3 center = firstPerson ? Vec3.add(eye, direction) : focus;
+        CameraRig.Pose camera = CameraRig.resolve(engine.world, focus, direction, distance, firstPerson);
+        Vec3 eye = camera.eye;
+        Vec3 center = camera.target;
         float fov = firstPerson ? 42f / Math.max(1f, engine.currentWeaponSpec() == null ? 1f : engine.currentWeaponSpec().scope * .55f) : 55f;
         float[] projection = Mat4.perspective((float) Math.toRadians(fov), (float) width / height, .08f, 2600f).m;
         float[] view = Mat4.lookAt(eye, center, new Vec3(0, 1, 0)).m;
@@ -434,6 +501,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         drawWorldChunks(eye);
         drawPickups();
         drawVehicles();
+        drawHeroTrees(eye);
         drawEnemies();
         if (!firstPerson || engine.player.inVehicle) {
             int character = engine.selectedCharacter;
@@ -443,6 +511,43 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         drawGrenades();
         drawEffects();
         drawRain(eye, projection, view, dtForWeather());
+    }
+
+    private static boolean isHeroTreeSlot(int index) { return index % 17 == 0; }
+
+    /** Draw detailed trees close to the player; every other hero slot keeps a procedural LOD. */
+    private void drawHeroTrees(Vec3 eye) {
+        if (eye == null) return;
+        int detailedLimit = engine.graphicsQuality == 0 ? 0 : engine.graphicsQuality == 1 ? 12 : 24;
+        float detailedDistance = engine.graphicsQuality == 2 ? 140f : 90f;
+        int detailedDrawn = 0;
+        for (int i = 0; i < engine.world.trees.size(); i++) {
+            if (!isHeroTreeSlot(i)) continue;
+            Vec3 tree = engine.world.trees.get(i);
+            float distance = Vec3.distance2D(eye, tree);
+            float scale = .75f + (float) (Math.sin(tree.x * 3.1f + tree.z) * .5 + .5) * .65f;
+            float rotation = (float) (Math.sin(tree.x * .17f + tree.z * .13f) * Math.PI);
+            Mat4 root = Mat4.multiply(Mat4.translation(tree.x, tree.y, tree.z),
+                    Mat4.rotationY(rotation));
+            root = Mat4.multiply(root, Mat4.scaling(scale, scale, scale));
+            AssetModelLoader.Model model = null;
+            if (distance < detailedDistance && detailedDrawn < detailedLimit) {
+                // Try the deterministic slot first, then another loaded variant.
+                for (int offset = 0; offset < realisticTrees.length; offset++) {
+                    AssetModelLoader.Model candidate = realisticTrees[(i + offset) % realisticTrees.length];
+                    if (candidate != null) { model = candidate; break; }
+                }
+            }
+            if (model != null) {
+                for (Mesh part : model.parts) drawMesh(part, root, 0xffffff, 0f, 1f);
+                detailedDrawn++;
+            } else {
+                // Baked near and far chunks both skip hero slots. Never leave a hole,
+                // including when a chunk is drawn beyond the detailed-tree distance.
+                drawMesh(distance < 180f && engine.graphicsQuality > 0
+                        ? proceduralHeroTree : proceduralHeroTreeFar, root, 0xffffff, 0f, 1f);
+            }
+        }
     }
 
     private float dtForWeather() { return frameDt; }
@@ -466,6 +571,10 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         GLES30.glUniform1f(mainUniforms.alpha, 1f);
         GLES30.glUniform1f(mainUniforms.emission, 0f);
         GLES30.glUniform3f(mainUniforms.tint, 1f, 1f, 1f);
+        GLES30.glUniform1f(mainUniforms.useTexture, 0f);
+        GLES30.glUniform1f(mainUniforms.alphaMode, 0f);
+        GLES30.glUniform1f(mainUniforms.alphaCutoff, .5f);
+        GLES30.glUniform1i(mainUniforms.baseTexture, 1);
     }
 
     private void drawWorldChunks(Vec3 eye) {
@@ -560,11 +669,20 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
 
     private void drawVehicles() {
         for (GameEngine.Vehicle vehicle : engine.vehicles) {
-            if (Vec3.distance2D(engine.player.position, vehicle.position) > 320f) continue;
+            float distance = Vec3.distance2D(engine.player.position, vehicle.position);
+            if (distance > 320f) continue;
             Mat4 root = Mat4.multiply(Mat4.translation(vehicle.position.x, vehicle.position.y, vehicle.position.z),
                     Mat4.rotationY(vehicle.heading));
-            drawMesh(models.vehicles[vehicle.typeIndex], root, 0xffffff, 0f, 1f);
+            int typeIndex = vehicle.typeIndex;
             GameData.VehicleSpec spec = vehicle.spec();
+            AssetModelLoader.Model asset = typeIndex >= 0 && typeIndex < realisticVehicles.length
+                    ? realisticVehicles[typeIndex] : null;
+            if (asset != null) {
+                // The exported model already contains its body and wheels.
+                for (Mesh part : asset.parts) drawMesh(part, root, 0xffffff, 0f, 1f);
+                continue;
+            }
+            drawMesh(models.vehicles[typeIndex], root, 0xffffff, 0f, 1f);
             boolean motorcycle = spec.type.equals("Motorcycle");
             float length = motorcycle ? 1.5f : spec.type.equals("Sports car") ? 1.35f : 1.45f;
             float width = motorcycle ? 0f : spec.type.equals("Sports car") ? .88f : .83f;
@@ -682,17 +800,32 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
 
     private void drawMesh(Mesh mesh, Mat4 model, int color, float emission, float alpha) {
         float[] c = MeshBuilder.color(color);
+        mesh.ensureUploaded();
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE1);
+        int texture = mesh.getTexture();
+        boolean textured = texture != 0;
         GLES30.glUseProgram(mainProgram);
         GLES30.glUniformMatrix4fv(mainUniforms.model, 1, false, model.m, 0);
         GLES30.glUniform3f(mainUniforms.tint, c[0], c[1], c[2]);
         GLES30.glUniform1f(mainUniforms.emission, emission);
         GLES30.glUniform1f(mainUniforms.alpha, alpha);
-        if (alpha < 1f) {
+        GLES30.glUniform1f(mainUniforms.useTexture, textured ? 1f : 0f);
+        GLES30.glUniform1f(mainUniforms.alphaMode, mesh.getAlphaMode());
+        GLES30.glUniform1f(mainUniforms.alphaCutoff, mesh.getAlphaCutoff());
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texture);
+        GLES30.glUniform1i(mainUniforms.baseTexture, 1);
+        boolean blended = alpha < 1f || mesh.getAlphaMode() == Mesh.ALPHA_BLEND;
+        if (blended) {
             GLES30.glEnable(GLES30.GL_BLEND);
             GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA);
+            GLES30.glDepthMask(false);
         }
         mesh.draw();
-        if (alpha < 1f) GLES30.glDisable(GLES30.GL_BLEND);
+        if (blended) {
+            GLES30.glDepthMask(true);
+            GLES30.glDisable(GLES30.GL_BLEND);
+        }
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
     }
 
     private void renderShadowMap(Vec3 focus, Vec3 sun, float[] lightVP) {
@@ -718,6 +851,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
     }
 
     private void ensureShadowTarget() {
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
         int desired = engine.graphicsQuality == 2 ? 1024 : engine.graphicsQuality == 1 ? 512 : 0;
         if (desired == 0) { shadowSupported = false; return; }
         if (shadowSupported && desired == shadowSize) return;

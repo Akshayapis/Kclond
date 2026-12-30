@@ -1,6 +1,6 @@
 package com.shadowstrike.survival;
 
-/** Original procedural models. No downloaded models, textures, or reference assets. */
+/** Original procedural models. Reviewed optional assets are loaded separately. */
 public final class ModelFactory {
     public final Mesh torso, head, upperArm, lowerArm, hand, upperLeg, lowerLeg, boot;
     public final Mesh[] hair = new Mesh[5];
